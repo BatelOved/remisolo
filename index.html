@@ -15,6 +15,7 @@ h2{font-size:21px;margin:0}
 p{margin:6px 0}
 .soft{color:var(--soft)}
 #now{position:sticky;top:0;background:var(--bg);padding:10px 0;display:flex;align-items:baseline;gap:20px}
+#msg{font-weight:600}#msg:empty{display:none}
 #big{font-size:64px;font-weight:700;line-height:1}
 section{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px 20px;margin-top:14px}
 section.wait{opacity:.5}
@@ -40,6 +41,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;font:15px/1.5 ui-monospace,Menlo
   <h2>1. Cable</h2>
   <p>Connect the piano to the iPad, turn the piano on, then tap Start.</p>
   <ul><li id="dev">Piano found</li><li id="one">Press any key</li><li id="chord">Press three keys together</li><li id="vel">Press one key softly, then hard</li></ul>
+  <p id="msg" role="status"></p>
   <button id="b1">Start cable check</button><button id="x1" class="plain">It doesn't work, skip</button>
 </section>
 
@@ -134,28 +136,48 @@ function onMidi(e) {
     r.keys++; r.chord = Math.max(r.chord, held.size);
     r.soft = r.soft ? Math.min(r.soft, v) : v; r.loud = Math.max(r.loud, v);
     r.low = r.low ? Math.min(r.low, m) : m; r.high = Math.max(r.high, m);
-    r.cable = 'works';
+    r.cable = 'works'; if (r.step === 1) say('');
     if (r.step === 1 && r.chord >= 3 && velOk()) mark(1, 'done'); else show();
   } else if (cmd === 0x80 || cmd === 0x90) held.delete(m);
 }
+const ports = () => access ? [...access.inputs.values()].filter(i => i.state !== 'disconnected') : [];
+function say(t) { $('msg').textContent = t; }
 function listen() {
-  const live = [...access.inputs.values()].filter(i => i.state !== 'disconnected');
+  const live = ports();
   for (const i of live) i.onmidimessage = onMidi;
-  if (live.length) r.device = live.map(i => i.name || 'unnamed').join(', ');
-  else { held.clear(); if (r.device && r.step >= 2) r.unplug = 'noticed'; }
+  if (live.length) {
+    r.device = live.map(i => i.name || 'unnamed').join(', ');
+    if (r.step === 1) say(r.keys ? '' : 'Connected. Now press any key on the piano.');
+  } else {
+    held.clear();
+    if (r.device && r.step >= 2) r.unplug = 'noticed';
+    if (r.step === 1) { r.device = ''; say('This browser is ready, but the iPad does not see a piano. Check that the piano is on, unplug the cable and plug it in again, then tap Look again. If it still does not appear, try another cable: some only charge.'); }
+  }
   show();
 }
+let seen = -1, timer = 0;
 async function startMidi() {
-  if (!navigator.requestMIDIAccess) { r.cable = 'this browser has no cable support'; mark(1, 'fail'); return; }
+  if (!navigator.requestMIDIAccess) {
+    r.cable = 'this browser has no cable support';
+    say('This browser cannot use the cable. Open this page in the MIDIWeb Browser app instead of Safari or Chrome.');
+    show(); return;
+  }
+  $('b1').textContent = 'Look again';
+  say('Asking the iPad for permission. If a question appears, tap Allow.');
+  const slow = setTimeout(() => { r.cable = 'no answer to the permission request'; say('No answer yet. Close MIDIWeb Browser completely, open this page again and tap Start.'); show(); }, 8000);
   try {
     access = await navigator.requestMIDIAccess();
+    clearTimeout(slow);
     if (access.addEventListener) access.addEventListener('statechange', listen); else access.onstatechange = listen;
     if (r.cable !== 'works') r.cable = 'allowed, no keys yet';
-    listen();
-    setInterval(() => { if ([...access.inputs.values()].filter(i => i.state !== 'disconnected').length !== seen) { seen = access.inputs.size; listen(); } }, 1000);
-  } catch (e) { r.cable = 'refused (' + e.name + ')'; mark(1, 'fail'); }
+    seen = ports().length; listen();
+    clearInterval(timer);
+    timer = setInterval(() => { const n = ports().length; if (n !== seen) { seen = n; listen(); } }, 1000);
+  } catch (e) {
+    clearTimeout(slow); r.cable = 'refused (' + e.name + ')';
+    say('The browser refused access to the piano. Tap Look again and choose Allow.'); show();
+  }
 }
-let seen = -1;
 $('b1').onclick = startMidi;
 
 // Microphone: finds the pitch of one key at a time (YIN method)
@@ -220,7 +242,7 @@ $('b2').onclick = async () => {
   } catch (e) { r.mic = 'refused (' + (e.name || 'not available') + ')'; mark(2, 'fail'); }
 };
 
-$('x1').onclick = () => { if (r.cable === 'not run') r.cable = 'skipped'; mark(1, 'fail'); };
+$('x1').onclick = () => { if (r.cable === 'not run') r.cable = 'skipped'; say(''); mark(1, 'fail'); };
 $('x2').onclick = () => { if (r.mic === 'not run') r.mic = 'skipped'; mark(2, 'fail'); };
 $('x3').onclick = () => mark(3, 'fail');
 $('copy').onclick = async () => {
