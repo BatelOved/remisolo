@@ -6,7 +6,7 @@ import { createDetector } from './detector.js';
 export { createJudge } from './judge.js';
 
 const DEFAULT_DELAY = 35;                                 // milliseconds; used until the microphone has been calibrated
-const TEST_KEYS = [60, 67, 52, 72];
+const TEST_KEYS = [60, 67, 52, 72], KEY_TIME = 20000;   // milliseconds to find and play one of them
 
 /**
  * getSettings() may return { micOffsetMs, tuningCents }.
@@ -115,8 +115,9 @@ export function createInput({ getSettings = () => ({}), getPlaying = null, getSo
 
     /**
      * Measures room noise, delay and piano tuning. onStep receives, in order:
-     *   {kind:'quiet'} {kind:'delay'} {kind:'key', midi, index, count} {kind:'heard', midi, heard, ok} ... {kind:'done', result}
-     * Resolves with { offsetMs, tuningCents, noise, keys:[{midi, heard}], ok }. Rejects when the microphone cannot be used or is closed meanwhile.
+     *   {kind:'quiet'} {kind:'key', midi, index, count} {kind:'wrong', midi, heard} {kind:'heard', midi, heard, ok} ... {kind:'delay'} {kind:'done', result}
+     * A wrong or stray sound does not end a key: it goes on until the right one comes or the time is up.
+     * Resolves with { offsetMs, delayFound, tuningCents, noise, keys:[{midi, heard}], ok }. Rejects when the microphone cannot be used or is closed meanwhile.
      */
     async calibrate(onStep = () => {}) {
       if (cable.device) throw Object.assign(new Error('The cable is connected'), { code: 'cable' });
@@ -125,7 +126,7 @@ export function createInput({ getSettings = () => ({}), getPlaying = null, getSo
       const s = mic.live;
       if (!s) checking = false;
       if (!s) throw Object.assign(new Error('Microphone not available'), { code: problem ?? 'refused' });
-      const check = () => { if (mic.live !== s) throw Object.assign(new Error('Stopped'), { code: 'stopped' }); };
+      const check = () => { if (mic.live !== s) throw Object.assign(new Error('Stopped'), { code: problem ?? 'stopped' }); };   // the reason is gone once the microphone is closed for good
       const wait = async ms => { for (let t = 0; t < ms; t += 50) { await new Promise(r => env.setTimeout(r, 50)); check(); } };
       let stopKeys = () => {};
       try {
@@ -134,14 +135,11 @@ export function createInput({ getSettings = () => ({}), getPlaying = null, getSo
         await wait(1500); s.watch = null;
         const noise = levels.sort((a, b) => a - b)[levels.length >> 1] ?? 0;
 
-        onStep({ kind: 'delay' });
-        const offsetMs = await measureDelay(s, wait) ?? DEFAULT_DELAY;
-
-        const cents = [], keys = [];
+        const cents = [], keys = []; input.setExpected([]);
         for (const [index, midi] of TEST_KEYS.entries()) {
           onStep({ kind: 'key', midi, index, count: TEST_KEYS.length });
-          let got = null; stopKeys(); stopKeys = input.on('note', e => { if (e.source === 'mic' && e.type === 'on' && e.confidence >= 0.6 && got === null) got = e.midi; });
-          for (let t = 0; t < 12000 && got === null; t += 50) await wait(50);
+          let got = null; stopKeys(); stopKeys = input.on('note', e => { if (e.source !== 'mic' || e.type !== 'on' || e.confidence < 0.6 || got === midi) return; got = e.midi; if (got !== midi) onStep({ kind: 'wrong', midi, heard: got }); });
+          for (let t = 0; t < KEY_TIME && got !== midi; t += 50) await wait(50);
           stopKeys();
           if (got === midi) { await wait(200); const c = s.detector.measureTuning(midi); if (c !== null) cents.push(c); }
           keys.push({ midi, heard: got }); onStep({ kind: 'heard', midi, heard: got, ok: got === midi });
@@ -149,7 +147,10 @@ export function createInput({ getSettings = () => ({}), getPlaying = null, getSo
         }
         const tuningCents = cents.length >= 2 ? Math.round(cents.sort((a, b) => a - b)[cents.length >> 1]) : 0;
         s.detector.setTuning(tuningCents);
-        const result = { offsetMs: Math.round(offsetMs), tuningCents, noise: +noise.toFixed(5), keys, ok: keys.filter(k => k.heard === k.midi).length >= 3 };
+        // Last, because some tablets take the microphone away when it hears the app play. Then the usual delay has to do.
+        const ok = keys.filter(k => k.heard === k.midi).length >= 3; let delay = null;
+        if (ok) { onStep({ kind: 'delay' }); try { delay = await measureDelay(s, wait); } catch (e) { if (hidden() || !['interrupted', 'silent'].includes(e.code)) throw e; } }
+        const result = { offsetMs: Math.round(delay ?? DEFAULT_DELAY), delayFound: delay !== null, tuningCents, noise: +noise.toFixed(5), keys, ok };
         onStep({ kind: 'done', result });
         return result;
       } finally { checking = false; stopKeys(); s.watch = s.listen = null; if (!was) input.stopListening(); }

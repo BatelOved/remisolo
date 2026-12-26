@@ -150,3 +150,8 @@ test('delay: a tick is found in noise, silence gives nothing', () => {
   for (let i = 0; i < 576; i++) x[at + i] += 0.1 * Math.sin(2 * Math.PI * 2600 * i / rate) * Math.sin(Math.PI * i / 576);
   assert.ok(Math.abs(tickDelay([[5, x]], rate, 5, 2600) - 83) < 4); assert.equal(tickDelay([[5, quiet.fill(0)]], rate, 5, 2600), null);
 });
+test('sound check: a microphone that is taken away is reported with the reason', async () => {
+  const x = await make({}); x.w.env.setTimeout = f => setTimeout(f, 1);
+  const p = x.input.calibrate(s => { if (s.kind === 'key') x.w.log.tracks[0].onmute(); });
+  await assert.rejects(p, e => e.code === 'interrupted'); assert.equal(x.w.micLive(), false);
+});

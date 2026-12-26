@@ -6,7 +6,7 @@ import { createPiano, rangeFor } from './piano.js';
 import { BLOCKED, problemOf } from './listen.js';
 import { soundCheck } from './soundcheck.js';
 
-export const APP_VERSION = '1.2';
+export const APP_VERSION = '1.3';
 const STEPS = [
   { keys: [60], where: 'In the middle of the piano, left of a group of two black keys.' }, { keys: [62], where: 'One key to the right.' }, { keys: [64], where: 'One more to the right.' },
   { keys: [65], where: 'And the next one.' }, { keys: [67], where: 'One more.' }, { keys: [64], where: 'Back two keys to the left.' },

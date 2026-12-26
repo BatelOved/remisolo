@@ -15,8 +15,9 @@ export async function runCheck(ctx, box, scope) {
   const onStep = x => {
     if (scope.closed) return;
     if (x.kind === 'quiet') say('Listening to the room', 'Stay quiet for a moment.', 0.1);
-    if (x.kind === 'delay') say('Five small ticks', 'The iPad plays them and listens to itself. If you hear nothing, turn the volume up.', 0.25);
-    if (x.kind === 'key') say(`Play ${ctx.note(x.midi)}`, `${ctx.tx(WHERE[x.midi] ?? '')} Press it once and hold it.`, 0.4 + 0.6 * x.index / x.count);
+    if (x.kind === 'delay') say('Five small ticks', 'The iPad plays them and listens to itself. If you hear nothing, turn the volume up.', 0.85);
+    if (x.kind === 'key') say(`Play ${ctx.note(x.midi)}`, `${ctx.tx(WHERE[x.midi] ?? '')} Press it once and hold it.`, 0.2 + 0.6 * x.index / x.count);
+    if (x.kind === 'wrong') text.textContent = `I heard ${ctx.note(x.heard, true)}. Please play ${ctx.note(x.midi, true)} once more. ${ctx.tx(WHERE[x.midi] ?? '')}`;
     if (x.kind === 'heard') { title.textContent = x.ok ? 'Got it' : x.heard ? heardWrong(x.midi, x.heard, m => ctx.note(m)) : 'I heard nothing'; text.textContent = x.ok ? 'Thank you.' : 'No problem, on to the next one.'; }
   };
   try {
@@ -24,17 +25,16 @@ export async function runCheck(ctx, box, scope) {
     const r = await ctx.input.calibrate(onStep);
     if (scope.closed) return null;
     const st = ctx.input.status ?? {};
-    if (!r || r.ok === false) return { ok: false, problem: left ? 'left' : st.problem ?? null };
+    if (!r || r.ok === false) return { ok: false, problem: left ? 'left' : st.problem ?? null, keys: r?.keys };
     const patch = { checkedAt: Date.now() };
-    if (Number.isFinite(r.offsetMs)) patch.micOffsetMs = Math.max(-200, Math.min(500, Math.round(r.offsetMs)));
+    if (r.delayFound !== false && Number.isFinite(r.offsetMs)) patch.micOffsetMs = Math.max(-200, Math.min(500, Math.round(r.offsetMs)));
     if (Number.isFinite(r.tuningCents)) patch.tuningCents = Math.max(-100, Math.min(100, Math.round(r.tuningCents)));
     ctx.set(patch);
     bar.style.transform = 'scaleX(1)';
     return { ...r, ok: true };
   } catch (e) {
     if (scope.closed) return null;
-    // Read the reason now: closing the microphone clears it.
-    return { ok: false, problem: left ? 'left' : ctx.input.status?.problem ?? (PROBLEM[e?.code] ? e.code : null) };
+    return { ok: false, problem: left ? 'left' : PROBLEM[e?.code] ? e.code : ctx.input.status?.problem ?? null, why: e?.code ?? e?.message };
   }
 }
 export const soundCheck = ctx => dialog((close, scope) => {
@@ -44,7 +44,7 @@ export const soundCheck = ctx => dialog((close, scope) => {
     fill(acts, btn('Stop', () => close(null), { kind: 'soft' }));
     const r = await runCheck(ctx, box, scope); ctx.input.stopListening(); if (scope.closed || !r) return;
     const x = PROBLEM[r.problem];
-    fill(box, h('h2.d2', r.ok ? 'Remisolo knows your piano' : x?.title ?? 'That didn’t work'), h('p.big', r.ok ? (r.noise > 0.03 ? 'The room is rather noisy, so an unclear note may slip through now and then.' : 'The notes came through clearly. The microphone is off again.') : x ? x.text : 'The notes were not clear enough. Bring the iPad closer, check that no headphones are in the piano, and try again.'));
+    fill(box, h('h2.d2', r.ok ? 'Remisolo knows your piano' : x?.title ?? 'That didn’t work'), h('p.big', r.ok ? (r.noise > 0.03 ? 'The room is rather noisy, so an unclear note may slip through now and then.' : r.delayFound === false ? 'The notes came through clearly. I couldn’t hear my own ticks, so I use the usual delay. If right notes are marked late, turn the iPad’s volume up and repeat this check.' : 'The notes came through clearly. The microphone is off again.') : x ? x.text : 'The notes were not clear enough. Bring the iPad closer, check that no headphones are in the piano, and try again.'), r.keys?.length ? h('p', r.keys.map(k => `${ctx.note(k.midi, true)}: ${k.heard === k.midi ? 'heard' : k.heard ? `heard ${ctx.note(k.heard, true)}` : 'nothing heard'}`).join(' · ')) : r.why && !x ? h('p.mute', `Reason: ${r.why}`) : null);
     fill(acts, r.ok ? btn('Done', () => close(r), { kind: 'gold' }) : [btn('Try again', go, { icon: 'restart', kind: 'gold' }), btn('Close', () => close(null), { kind: 'soft' })]);
   };
   go();
