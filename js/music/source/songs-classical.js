@@ -12,7 +12,7 @@ const largoCh = 'C | C | G | G | C | C | G | C | F | Em Am | F G | Am | F | Em A
 const spA = 'B4q B4q B4q A4e G4e | D5h. D5e C5e | B4q B4q B4q A4e G4e | D5h. D5e C5e | B4q C5e D5e C5q B4q';
 const spB = 'D5q C5e B4e C5q D5q | E5q D5h G4q | D5q C5e B4e C5q D5q | E5q D5h G4q | E5q D5h C5q | B4q A4e G4e A4h';
 const spring = `G4q | ${spA} | A4q F#4q D4q G4q | ${spA} | A4h Rq G4q | ${spB} | G4h Rq G4q | ${spB} | G4w`;
-const spChA = 'G | G | G | G | G C | D', spChB = 'G | C G | G | C G | C G | G D | G';
+const spChA = 'G | G | G | G | G C | D', spChB = 'G | C G G G | G | C G G G | C G | G D | G';
 const springCh = `N | ${spChA} | ${spChA} | ${spChB} | ${spChB}`;
 
 // ---- Blue Danube ---------------------------------------------------------------------------
@@ -86,9 +86,9 @@ const gymR = seq('Rh. | Rh. | Rh. | Rh.', 'Rq F#5q A5q | G5q F#5q C#5q | B4q C#5
   'C#5h. | F#5h. | E4h.~ | E4h.~ | E4h. | A4q B4q C5q | E5q D5q B4q | D5q C5q B4q | D5h.~ | D5h D5q | E5q F5q G5q | A5q C5q D5q | E5q D5q B4q | D5h.~ | D5h D5q',
   'G5h. | F#5h. | B4q A4q B4q | C#5q D5q E5q | C#5q D5q E5q | F#4h. | [E4 A4 C5]h. | [F#4 A4 D5]h.');
 const gymL = (() => {
-  const G = 'G2q [B3 D4 F#4]h', D = 'D2q [A3 C#4 F#4]h', g = 'G2q [B3 D4]h', d = 'D2q [A3 C#4]h';
+  const G = 'G2q [B3 D4 F#4]h^521', D = 'D2q [A3 C#4 F#4]h^531', g = 'G2q [B3 D4]h', d = 'D2q [A3 C#4]h';
   return seq(G, D, G, D, G, D, G, D, g, d, g, d, G, D, G, D, 'F#2q [A3 C#4 F#4]h | B2q [B3 D4 F#4]h | E2q [G3 B3]h | E2q [B3 D4]h | D2q [F3 A3 D4]h | A2q [A3 C4 E4]h | D2q [G3 B3 E4]h | D2q [G3 B3 E4]h | D2q [E3 A3 D4]h | D2q [F#3 A3 D4]h | D2q [A3 C4 F4]h | D2q [A3 C4 E4]h | D2q [G3 B3 E4]h | D2q [E3 A3 D4]h | D2q [F#3 A3 D4]h',
-    'E2q [B3 E4 G4]h | F#2q [A3 C#4 F#4]h | B2q [B3 D4 F#4]h | E2q [C#4 E4 A4]h | E2q [A3 C#4 F#4]h | E2q [A3 D4]q [G3 B3 D4]q | [A2 G3]h. | [D2 A2 D3]h.');
+    'E2q [B3 E4 G4]h | F#2q [A3 C#4 F#4]h | B2q [B3 D4 F#4]h | E2q [C#4 E4 A4]h | E2q [A3 C#4 F#4]h | E2q [A3 D4]q [G3 B3 D4]q | [A2 G3]h. | [D2 A2 D3]h.').replace(/(?<=^|\| )([A-G]#?2q)/g, '$1^5');   // the little finger takes every low note
 })();
 const gymCh = `${rep('Gmaj7 | Dmaj7', 4)} | ${rep('Gmaj7 | Dmaj7', 4)} | F#m | Bm | Em | Em7 | Dm | Am | Em | Em7 | Am7 | D7 | F | Am | Em7 | Am7 | D7 | Em | F#m | Bm | A | F#m | E7 | Am7 | D`;
 
@@ -122,17 +122,18 @@ const turkCh = `N | ${turkFirst} | ${turkFirst} | C | G | C | G | Am | E | Am | 
 const el1 = 'E5s^5 D#5s^4 E5s^5 B4s^2 D5s^4 C5s^3', el2 = 'A4e^1 Rs C4s^1 E4s^2 A4s^4', el3 = 'B4e^5 Rs E4s^1 G#4s^2 B4s^4', el4 = 'C5e^5 Rs E4s^1 E5s^5 D#5s^4', el7 = 'B4e^5 Rs E4s^1 C5s^4 B4s^3';
 const elUp = 'E5s^5 D#5s^4', elBack = `A4e^2 Re ${elUp}`, elOn = 'A4e^2 Rs B4s^1 C5s^2 D5s^3', elEnd = 'A4q^2 Re';
 const elA = end => seq(el1, el2, el3, el4, el1, el2, el7, end);
-const elB = 'E5e.^4 G4s^1 F5s^5 E5s^4 | D5e.^3 F4s^1 E5s^4 D5s^3 | C5e.^2 E4s^1 D5s^3 C5s^2 | B4e^1 Rs E4s^1 E5s^5 Rs | Rs E5s^1 E6s^5 Rs Rs D#5s^4 | E5s^5 D#5s^4 E5s^5 D#5s^4 E5s^5 D#5s^4';
+// The end of the middle part is an echo: the two hands pass the same two keys back and forth.
+const elB = 'E5e.^4 G4s^1 F5s^5 E5s^4 | D5e.^3 F4s^1 E5s^4 D5s^3 | C5e.^2 E4s^1 D5s^3 C5s^2 | B4e^1 Rs E4s^1 E5s^5 Rs | Rs E5s^1 E6s^5 Rs Rs D#5s^4 | E5e^5 Rs D#5s^4 E5s^5 D#5s^4';
 const elAm = 'A2s^5 E3s^2 A3s^1 Rs Re', elE = 'E2s^5 E3s^2 G#3s^1 Rs Re', elAL = `Rq. | ${elAm} | ${elE} | ${elAm} | Rq. | ${elAm} | ${elE} | ${elAm}`;
-const elBL = `C3s^5 G3s^2 C4s^1 Rs Re | G2s^5 G3s^2 B3s^1 Rs Re | ${elAm} | E2s^5 E3s^1 Re Re | Rq. | Rq.`;
+const elBL = `C3s^5 G3s^2 C4s^1 Rs Re | G2s^5 G3s^2 B3s^1 Rs Re | ${elAm} | E2s^5 E3s^2 E4s^1 Rs Rs E4s^5 | E5s^1 Rs Rs D#5s^2 E5s^1 Rs | Rs D#5s^2 E5s^1 Rs Re`;
 const elACh = 'N | Am | E | Am | N | Am | E | Am', elBCh = 'C | G | Am | E | E | E';
 const twice = s => s.replace(/([A-G][#b]?\d|R)(s|e|q)(\.?)/g, (_, n, l, dot) => n + { s: 'e', e: 'q', q: 'h' }[l] + dot);
 const elEasyL = 'Rh. | A2h. | E3h. | A2h. | Rh. | A2h. | E3h. | A2h.';
 
 export default [
   {
-    id: 'largo-new-world', title: 'Largo from the New World Symphony', composer: 'Anton\u00edn Dvo\u0159\u00e1k', origin: 'Symphony No. 9, 1893', level: 3, key: 'C', time: [4, 4], tempo: 66, tags: ['classical', 'calm', 'favourite'],
-    blurb: 'Dvo\u0159\u00e1k wrote this symphony in New York and gave the melody to the cor anglais, a low cousin of the oboe.',
+    id: 'largo-new-world', title: 'Largo from the New World Symphony', composer: 'Anton\u00edn Dvo\u0159\u00e1k', origin: 'Symphony No. 9, 1893', level: 3, key: 'C', time: [4, 4], tempo: 66, tags: ['classical', 'calm', 'favorite'],
+    blurb: 'Dvo\u0159\u00e1k wrote this symphony in New York and gave the melody to the English horn, a low cousin of the oboe.',
     versionOrder: ['easy', 'medium', 'full'],
     versions: {
       easy: { R: largo, L: hand('bass', largoCh.replace(/Em Am/g, 'Em').replace(/F G/g, 'F')).replaceAll('G2w', 'G3w').replaceAll('E2w', 'E3w').replaceAll('F2w', 'F3w').replaceAll('A2w', 'A3w'), ...W('One long bass note in each bar') },
@@ -151,7 +152,7 @@ export default [
   },
   {
     id: 'blue-danube', title: 'The Blue Danube', composer: 'Johann Strauss II', origin: 'Vienna, 1867', level: 4, key: 'C', time: [3, 4], tempo: 132, tags: ['classical', 'dance'],
-    blurb: 'Vienna\u2019s favourite waltz, played there every New Year\u2019s Day.',
+    blurb: 'Vienna\u2019s favorite waltz, played there every New Year\u2019s Day.',
     versionOrder: ['easy', 'full'],
     versions: {
       easy: { pickup: 1, R: danube(true), L: hand('bass', danubeCh, 3, 1), tempo: 116, ...W('Single notes over one bass note in each bar') },
@@ -195,7 +196,7 @@ export default [
     versions: { full: { R: jesu, L: hand('bass', jesuCh, 3), ...W('Flowing triplets over a steady bass') } }, chords: jesuCh
   },
   {
-    id: 'minuet-in-g', title: 'Minuet in G', composer: 'Christian Petzold', origin: 'Anna Magdalena Bach\u2019s notebook, 1725', level: 3, key: 'G', time: [3, 4], tempo: 104, tags: ['classical', 'favourite'],
+    id: 'minuet-in-g', title: 'Minuet in G', composer: 'Christian Petzold', origin: 'Anna Magdalena Bach\u2019s notebook, 1725', level: 3, key: 'G', time: [3, 4], tempo: 104, tags: ['classical', 'favorite'],
     blurb: 'For two centuries people thought Bach wrote it; it was copied into a notebook he gave his wife.',
     versionOrder: ['easy', 'medium', 'full'],
     versions: {
@@ -205,11 +206,11 @@ export default [
     }, chords: `${minCh} | ${minChB}`
   },
   {
-    id: 'canon-in-d', title: 'Canon in D', composer: 'Johann Pachelbel', origin: 'Germany, about 1690', level: 3, key: 'D', time: [4, 4], tempo: 84, tags: ['classical', 'wedding', 'favourite'],
+    id: 'canon-in-d', title: 'Canon in D', composer: 'Johann Pachelbel', origin: 'Germany, about 1690', level: 3, key: 'D', time: [4, 4], tempo: 84, tags: ['classical', 'wedding', 'favorite'],
     blurb: 'Eight bass notes repeat from beginning to end while the melody above keeps growing.',
     versionOrder: ['easy', 'medium', 'full'],
     versions: {
-      easy: { key: 'C', R: shift(seq(canon1, canon2, canon1, canon2, 'D5w'), -1, -2), L: seq(rep('C3h G2h | A2h E2h | F2h C3h | F2h G2h', 4), 'C3w'), chords: seq(rep('C G | Am Em | F C | F G', 4), 'C'), tempo: 80, ...W('Slow notes, moved to the white keys') },
+      easy: { key: 'C', R: shift(seq(canon1, canon2, canon1, canon2, 'D5w'), -1, -2), L: seq(rep('C3h^1 G2h^2 | A2h^1 E2h^4 | F2h^3 C3h^1 | F2h^3 G2h^2', 4), 'C3w^1'), chords: seq(rep('C G | Am Em | F C | F G', 4), 'C'), tempo: 80, ...W('Slow notes, moved to the white keys') },
       medium: { R: seq(canon1, canon12, canon3, canon12, '[F#4 A4 D5]w'), L: seq(rep(canonBass, 5), 'D3w'), chords: seq(rep(canonCh4, 5), 'D'), level: 4, ...W('The first variations over the famous bass') },
       full: { R: seq(canon1, canon12, canon3, canon4, canon5, canon12, '[F#4 A4 D5]w'), L: seq(rep(canonBass, 2), rep(canonRoll, 2), rep(canonBass, 2), canonRoll, 'D3w'), level: 5, tempo: 88, ...W('More variations, with running eighth notes') }
     }, chords: seq(rep(canonCh4, 7), 'D')
@@ -218,7 +219,7 @@ export default [
     id: 'moonlight-sonata', title: 'Moonlight Sonata (opening)', composer: 'Ludwig van Beethoven', origin: 'Op. 27 No. 2, 1801', level: 5, key: 'Am', time: [4, 4], tempo: 52, tags: ['classical', 'calm'],
     blurb: 'Beethoven called it \u201calmost a fantasia\u201d; the moonlight came later, from a poet who heard a lake at night in it.',
     versionOrder: ['full'],
-    versions: { full: { R: moon, L: moonL, ...W('The opening in {A} minor, with a short ending') } }, chords: moonCh
+    versions: { full: { R: moon, L: moonL, ...W('The opening in {A} minor, with a short ending. Hold the top notes, or use the pedal') } }, chords: moonCh
   },
   {
     id: 'gymnopedie-1', title: 'Gymnop\u00e9die No. 1', composer: 'Erik Satie', origin: 'Paris, 1888', level: 5, key: 'D', time: [3, 4], tempo: 72, tags: ['classical', 'calm'],
@@ -248,7 +249,7 @@ export default [
     }, chords: turkCh
   },
   {
-    id: 'fur-elise', title: 'F\u00fcr Elise', composer: 'Ludwig van Beethoven', origin: 'WoO 59, 1810', level: 3, key: 'Am', time: [3, 8], tempo: 60, tags: ['classical', 'favourite'],
+    id: 'fur-elise', title: 'F\u00fcr Elise', composer: 'Ludwig van Beethoven', origin: 'WoO 59, 1810', level: 3, key: 'Am', time: [3, 8], tempo: 60, tags: ['classical', 'favorite'],
     blurb: 'It was published only forty years after Beethoven\u2019s death, and nobody is certain who Elise was.',
     versionOrder: ['easy', 'medium', 'full'],
     versions: {

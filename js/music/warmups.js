@@ -407,8 +407,8 @@ export const warmups = [
  "composer": "Exercise",
  "origin": "Remisolo",
  "level": 4,
- "why": "All white keys, like {C} major, but starting on {A} gives it a darker colour.",
- "blurb": "All white keys, like {C} major, but starting on {A} gives it a darker colour.",
+ "why": "All white keys, like {C} major, but starting on {A} gives it a darker color.",
+ "blurb": "All white keys, like {C} major, but starting on {A} gives it a darker color.",
  "key": "Am",
  "time": [
   4,
@@ -542,11 +542,11 @@ export const warmups = [
  ],
  "versions": {
   "easy": {
-   "L": "[C3 E3 G3]h^532 Rh | [C3 F3 A3]h^521 Rh | [C3 E3 G3]h^531 Rh | [B2 F3 G3]h^521 Rh | [C3 E3 G3]w^531",
+   "L": "[C3 E3 G3]h^531 Rh | [C3 F3 A3]h^521 Rh | [C3 E3 G3]h^531 Rh | [B2 F3 G3]h^521 Rh | [C3 E3 G3]w^531",
    "about": "Left hand, with time to move"
   },
   "medium": {
-   "L": "[C3 E3 G3]h^532 [C3 F3 A3]h | [C3 E3 G3]h [B2 F3 G3]h^521 | [C3 E3 G3]h [C3 F3 A3]h^421 | [B2 F3 G3]h [C3 E3 G3]h^531",
+   "L": "[C3 E3 G3]h^531 [C3 F3 A3]h^521 | [C3 E3 G3]h [B2 F3 G3]h^521 | [C3 E3 G3]h [C3 F3 A3]h | [B2 F3 G3]h [C3 E3 G3]h",
    "about": "Left hand, without a pause",
    "chords": "C F | C G7 | C F | G7 C"
   }

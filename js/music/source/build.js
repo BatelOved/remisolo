@@ -63,7 +63,9 @@ export function hand(style, chords, barLen = 4, pickup = 0) {
     const cs = bar.trim().split(/\s+/), total = i === 0 && pickup ? pickup : barLen;
     if (cs.every(c => c === 'N')) return rests(total);
     if (cs.length > 1 && cs.every(c => c === cs[0])) cs.length = 1;
-    return cs.map(c => c === 'N' ? rests(total / cs.length) : PATTERNS[style](c, total / cs.length)).join(' ');
+    const runs = [], each = total / cs.length;           // C G G G in a bar of four: one beat of C, then three of G
+    for (const c of cs) if (cs.length === 4 && runs.at(-1)?.c === c) runs.at(-1).d += each; else runs.push({ c, d: each });
+    return runs.map(({ c, d }) => c === 'N' ? rests(d) : PATTERNS[style](c, d)).join(' ');
   }).join(' | ');
 }
 /** Rests that fill q quarter notes. */
@@ -124,7 +126,7 @@ export const reach = (a, b) => REACH[Math.min(a, b) * 10 + Math.max(a, b)];
 
 function pairCost(f, g, d, dd) {            // d semitones, dd letter steps; both positive when moving towards finger 5
   if (f === g) return d === 0 ? 0 : 6 + Math.min(Math.abs(d), 12) * 0.25;
-  if (d === 0) return 2.5;
+  if (d === 0) return 9;                         // a repeated key keeps its finger unless the hand really has to move
   if ((g > f) === (d > 0)) {
     const [lo, hi, max] = reach(f, g), a = Math.abs(d);
     const mismatch = Math.abs(Math.abs(dd) - Math.abs(g - f));
@@ -137,15 +139,29 @@ function pairCost(f, g, d, dd) {            // d semitones, dd letter steps; bot
 const sets = n => { const out = []; const go = (s, from) => { if (s.length === n) return out.push(s); for (let f = from; f <= 5; f++) go([...s, f], f + 1); }; go([], 1); return out; };
 const SETS = { 1: sets(1), 2: sets(2), 3: sets(3), 4: sets(4) };
 
+// One fixed fingering for each everyday left-hand chord, so a shape always feels the same.
+export const LEFT_CHORDS = {
+  'C3 E3 G3': [5, 3, 1], 'C3 E3 Bb3': [5, 3, 1], 'C3 F3 A3': [5, 2, 1], 'B2 F3 G3': [5, 2, 1], 'B2 D3 G3': [5, 3, 1],
+  'C3 F3': [2, 1], 'E3 G3': [3, 1], 'D3 F3': [3, 1], 'D3 G3': [2, 1]
+};
+
 /** Chooses fingers for one hand. Existing ^ marks are kept. Returns one array of fingers (low to high note) per event. */
 export function chooseFingers(events, handName) {
+  if (handName !== 'L') return solve(events, handName, {});
+  // The left hand accompanies: the same chord gets the same fingers from beginning to end.
+  const count = {}, first = solve(events, handName, LEFT_CHORDS), pins = { ...LEFT_CHORDS };
+  for (const e of events) if (e.midis.length > 1 && first.has(e.id)) { const c = count[e.names.join(' ')] ??= {}, k = first.get(e.id).join(''); c[k] = (c[k] ?? 0) + e.dur; }
+  for (const [chord, c] of Object.entries(count)) pins[chord] ??= Object.entries(c).sort((a, b) => b[1] - a[1])[0][0].split('').map(Number);
+  return solve(events, handName, pins);
+}
+function solve(events, handName, pins) {
   const dir = handName === 'R' ? 1 : -1, strikes = events.filter(e => !e.rest && !e.tiedFrom);
   let prev = null;
   for (const e of strikes) {
     // order keys from thumb side to little-finger side
     const idx = e.midis.map((_, i) => i).sort((a, b) => dir * (e.midis[a] - e.midis[b]));
     const m = idx.map(i => e.midis[i]), dg = idx.map(i => degree(e.names[i]));
-    const fixed = e.fingers.length ? idx.map(i => e.fingers[i]) : null;
+    const given = e.fingers.length ? e.fingers : pins[e.names.join(' ')], fixed = given ? idx.map(i => given[i]) : null;
     const options = fixed ? [fixed] : SETS[m.length];
     const cur = options.map(fs => {
       let c = 0;
@@ -155,11 +171,12 @@ export function chooseFingers(events, handName) {
       return { fs, c, back: null };
     });
     if (prev) {
-      const gap = e.start - prev.e.start - prev.e.dur, slow = prev.e.dur >= 2 ? 0.7 : 1, ease = gap >= 0.99 ? 0.25 : gap >= 0.45 ? 0.5 : slow;
+      const gap = e.start - prev.e.start - prev.e.dur, slow = prev.e.dur >= 2 ? 0.7 : 1, ease = gap >= 0.99 ? 0.25 : gap >= 0.45 ? 0.5 : slow, same = m.length > 1 && String(m) === String(prev.m);
       for (const o of cur) {
         let best = Infinity, from = null;
         for (const p of prev.cur) {
           let t = 0, n = 0;
+          if (same && gap < 0.45 && String(p.fs) !== String(o.fs)) t += 1000;   // never change fingers on a repeated chord
           for (let i = 0; i < m.length; i++) for (let k = 0; k < prev.m.length; k++) {
             if (m.length > 1 && prev.m.length > 1 && i !== k && !(i === m.length - 1 && k === prev.m.length - 1)) continue;
             t += pairCost(p.fs[k], o.fs[i], dir * (m[i] - prev.m[k]), dir * (dg[i] - prev.dg[k])); n++;

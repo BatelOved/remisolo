@@ -53,7 +53,7 @@ export default [
   w('wu-contrary-scale', '{C} major, moving apart', 3, 'Both hands use the same finger at the same moment, so the crossings happen together.', { easy: { ...contrary, about: 'Both hands from the middle outward' } }),
   w('wu-g-scale', '{G} major scale', 4, 'The same fingers as {C} major with one new black key, {F#}.', scaleSet(gMaj), { key: 'G' }),
   w('wu-f-scale', '{F} major scale', 4, 'The right hand crosses after finger four here, because the fourth note is a black key.', scaleSet(fMaj, F4), { key: 'F' }),
-  w('wu-a-minor-scale', '{A} minor scale', 4, 'All white keys, like {C} major, but starting on {A} gives it a darker colour.', scaleSet(aMin, RF, -1), { key: 'Am' }),
+  w('wu-a-minor-scale', '{A} minor scale', 4, 'All white keys, like {C} major, but starting on {A} gives it a darker color.', scaleSet(aMin, RF, -1), { key: 'Am' }),
   w('wu-broken-chords', 'Broken chords', 4, 'Three notes, one after another, are the engine of countless accompaniments.',
     { easy: { R: 'C4q E4q G4q E4q | C4q F4q A4q F4q | B3q D4q G4q D4q | C4q E4q G4q E4q | C4w', about: 'Right hand' }, medium: { L: 'C3q E3q G3q E3q | C3q F3q A3q F3q | B2q D3q G3q D3q | C3q E3q G3q E3q | C3w', about: 'Left hand' }, full: { L: 'C3e G3e E3e G3e C3e G3e E3e G3e | C3e A3e F3e A3e C3e A3e F3e A3e | B2e G3e D3e G3e B2e G3e D3e G3e | C3e G3e E3e G3e C3e G3e E3e G3e | C3w', R: 'E4w | F4w | G4w | G4w | E4w', about: 'Left hand flowing under long notes' } }, { chords: 'C | F | G | C | C' }),
   w('wu-climbing', 'Climbing pattern', 4, 'One small shape moves up the keyboard step by step and gives every finger the same work.',

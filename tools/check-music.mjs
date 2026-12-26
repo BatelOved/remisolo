@@ -1,13 +1,39 @@
 // Checks every song, warm-up, lesson and ear exercise. Run: node tools/check-music.mjs [--list] [--song id]
 import { readFileSync } from 'node:fs';
 import { parseVersion, parseHand, midiOf } from '../js/core/notation.js';
-import { chooseFingers, reach, chordBars, chordTones } from '../js/music/source/build.js';
+import { chooseFingers, reach, chordBars, chordTones, LEFT_CHORDS } from '../js/music/source/build.js';
 import { make } from '../js/music/source/make.mjs';
 
 const PICTURES = new Set(['posture', 'hand-right', 'hand-left', 'keyboard', 'staff', 'fingers', 'grand-staff', 'rhythm']);
 const LOW = 36, HIGH = 96;
 const NAME = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
 export const noteName = m => NAME[m % 12] + (Math.floor(m / 12) - 1);
+
+const letterStep = n => 'CDEFGAB'.indexOf(n[0]) + 7 * Number(n.at(-1));
+const reachesOn = (strikes, i, f, dir) => {              // can the hand stay where finger f puts it until the next rest?
+  for (let k = i; k < strikes.length; k++) {
+    if (k > i && strikes[k].start - strikes[k - 1].start - strikes[k - 1].dur >= 0.45) break;
+    if (strikes[k].names.some(n => { const g = f + dir * (letterStep(n) - letterStep(strikes[i].names[0])); return g < 1 || g > 5; })) return false;
+  }
+  return true;
+};
+/** Finger changes nobody needs: on a repeated chord, on a repeated note without a rest or a move, or a left-hand chord that keeps changing shape. */
+export function fingerFaults(events, hand, { chosen = chooseFingers(events, hand), level = 1 } = {}) {
+  const faults = [], strikes = events.filter(e => !e.rest && !e.tiedFrom), dir = hand === 'R' ? 1 : -1, shapes = new Map();
+  strikes.forEach((e, i) => {
+    const p = strikes[i - 1], fs = String(chosen.get(e.id)), names = e.names.join(' ');
+    if (p && p.names.join(' ') === names && e.start - p.start - p.dur < 0.45) {
+      const before = String(chosen.get(p.id));
+      if (before !== fs && (e.names.length > 1 || level <= 2 || reachesOn(strikes, i, Number(before), dir))) faults.push(`${hand} bar ${e.bar + 1}: ${names} is repeated but changes from finger ${before} to ${fs}`);
+    }
+    if (hand === 'L' && e.names.length > 1) {
+      const want = String(LEFT_CHORDS[names] ?? shapes.get(names) ?? fs);
+      if (want !== fs) faults.push(`L bar ${e.bar + 1}: chord ${names} has fingers ${fs}, elsewhere ${want}`);
+      shapes.set(names, want);
+    }
+  });
+  return faults;
+}
 
 /** The rhythm symbol of an event, as lessons teach it: q, h., e3, Rq ... */
 export const rhythmOf = e => (e.rest ? 'R' : '') + e.length + (e.dotted ? '.' : '') + (e.triplet ? '3' : '');
@@ -28,6 +54,7 @@ function checkVersion(song, id, kind) {
     const ev = v.events.filter(e => e.hand === h), dir = h === 'R' ? 1 : -1;
     const strikes = ev.filter(e => !e.rest && !e.tiedFrom), chosen = chooseFingers(ev, h);
     if (!strikes.length) errors.push(`${h}: nothing to play`);
+    errors.push(...fingerFaults(ev, h, { chosen, level }));
     let prev = null;
     for (const e of strikes) {
       const span = Math.max(...e.midis) - Math.min(...e.midis);
@@ -46,7 +73,7 @@ function checkVersion(song, id, kind) {
         if (held && d && f === g && secs < 0.3) errors.push(`${h} bar ${e.bar + 1}: finger ${f} jumps from ${prev.e.names} to ${e.names} in ${secs.toFixed(2)} s`);
         else if (held && d && f !== g && secs < 0.36) {
           const natural = (f > g) === (d > 0), a = Math.abs(d);
-          if (natural ? a > (Math.max(f, g) === 5 && Math.min(f, g) <= 2 ? 12 : reach(f, g)[2]) : !(Math.min(f, g) === 1 && a <= 5 && (f === 1 ? d > 0 : d < 0))) errors.push(`${h} bar ${e.bar + 1}: awkward ${g}-${f} from ${prev.e.names} to ${e.names} in ${secs.toFixed(2)} s`);
+          if (natural ? a > (Math.min(f, g) === 1 && Math.max(f, g) === 2 && a === 12 && secs > 0.2 ? 12 : Math.max(f, g) === 5 && Math.min(f, g) <= 2 ? 12 : reach(f, g)[2]) : !(Math.min(f, g) === 1 && a <= 5 && (f === 1 ? d > 0 : d < 0))) errors.push(`${h} bar ${e.bar + 1}: awkward ${g}-${f} from ${prev.e.names} to ${e.names} in ${secs.toFixed(2)} s`);
         }
       }
       prev = { e, fs };
@@ -91,6 +118,7 @@ function checkPiece(p, kind) {
   return errors;
 }
 
+const BRITISH = /\b(\w*colour\w*|\w*favourit\w*|neighbour\w*|practis\w*|licence|grey|centre\w*|cosy|metre|humour|honour\w*|harbour|travell\w*|theatre|(?:real|recogn|organ|emphas|memor|harmon|symbol)is(?:e[sd]?|ing)|learnt|programme|towards|afterwards|cor anglais|crotchets?|quavers?|semibreves?|minims?)\b/i;
 const texts = o => typeof o === 'string' ? [o] : Array.isArray(o) ? o.flatMap(texts) : o && typeof o === 'object' ? Object.values(o).flatMap(texts) : [];
 function checkText(t) {
   const errors = [];
@@ -99,21 +127,26 @@ function checkText(t) {
   const bare = t.replace(/\{[^}]*\}/g, '');
   if (/(?<!\p{L})(Do|Re|Mi|Fa|Sol|Si|[B-H])(?!\p{L})/u.test(bare)) errors.push(`note name should be a placeholder: "${t}"`);
   if (/\u2014|--/.test(t)) errors.push(`dash in "${t}"`);
+  if (BRITISH.test(t)) errors.push(`British spelling "${BRITISH.exec(t)[0]}" in "${t}"`);
   return errors;
 }
 
-function checkLessons({ lessons, units, songs }) {
+export function checkLessons({ lessons, units, songs }) {
   const errors = [], lines = [], known = new Set(), rhythms = new Set(), byId = new Map(songs.map(s => [s.id, s]));
   const listed = units.flatMap(u => u.lessonIds);
   if (String(listed) !== String(lessons.map(l => l.id))) errors.push('units and lessons are not in the same order');
-  for (const l of lessons) {
+  const played = new Map(), usedIn = [];     // songs already met; keys used by each lesson's songs
+  for (const [li, l] of lessons.entries()) {
     const err = m => errors.push(`${l.id}: ${m}`);
     if (!units.some(u => u.id === l.unit && u.lessonIds.includes(l.id))) err('unit is wrong');
     if (l.steps.length < 2 || l.steps.length > 6) err(`${l.steps.length} steps`);
     for (const m of l.newNotes) { if (known.has(m)) err(`${noteName(m)} was already taught`); known.add(m); }
     for (const r of l.newRhythms ?? []) { if (rhythms.has(r)) err(`${r} was already taught`); rhythms.add(r); }
-    for (const t of [l.title, l.goal, ...l.steps.flatMap(s => [s.title, s.text]).filter(Boolean)]) checkText(t).forEach(err);
-    let seconds = 0;
+    for (const t of [l.title, l.goal, l.done, ...l.steps.flatMap(s => [s.title, s.text]).filter(Boolean)]) checkText(t).forEach(err);
+    if (!/^You \w+.*\.$/.test(l.done ?? '')) err('needs a done line such as "You played ..."');
+    if (li && !l.steps.some(s => s.type === 'song') && !lessons[li - 1].steps.some(s => s.type === 'song')) err('no song here nor in the lesson before');
+    usedIn[li] = new Set();
+    let seconds = 0, phraseTempo = null;
     const need = (events, where) => {
       const n = new Set(), r = new Set();
       for (const e of events) { e.midis.forEach(m => known.has(m) || n.add(noteName(m))); rhythms.has(rhythmOf(e)) || r.add(rhythmOf(e)); if (e.tie && !rhythms.has('tie')) r.add('tie'); if (e.midis.length > 1 && !rhythms.has('chord')) r.add('chord'); }
@@ -132,12 +165,19 @@ function checkLessons({ lessons, units, songs }) {
       } else if (s.type === 'play') {
         try {
           const p = parseVersion({ id: l.id, title: s.title, key: 'C', time: s.time, tempo: s.tempo, versions: { x: s.phrase } }, 'x');
+          phraseTempo = Math.min(phraseTempo ?? Infinity, s.tempo);
           need(p.events, where); meter(s.time, where); seconds += 25 + 3 * p.length * 60 / s.tempo;
           const c = checkVersion({ id: l.id, title: s.title, key: 'C', level: 1, time: s.time, tempo: s.tempo, versions: { x: s.phrase } }, 'x', 'phrase'); c.errors.forEach(e => err(`${where}: ${e}`));
         } catch (x) { err(`${where}: ${x.message}`); }
       } else if (s.type === 'song') {
         const song = byId.get(s.songId);
         if (!song?.versions[s.versionId]) { err(`${where}: no song ${s.songId}/${s.versionId}`); continue; }
+        const key = `${s.songId}/${s.versionId}`, pct = s.tempoPct ?? 100, tempo = parseVersion(song, s.versionId).tempo;
+        if (s.tempoPct != null && !(pct >= 40 && pct <= 100 && pct % 5 === 0)) err(`${where}: tempoPct ${s.tempoPct}`);
+        if (s.review && !(played.get(key) < li)) err(`${where}: ${key} is marked as an old song but was not played in an earlier lesson`);
+        if (!played.has(key) && phraseTempo && phraseTempo < 0.75 * tempo && pct > 80) err(`${where}: ${key} is new at ${tempo} but its phrases were at ${phraseTempo}; add tempoPct`);
+        if (!played.has(key)) played.set(key, li);
+        parseVersion(song, s.versionId).notes.forEach(n => usedIn[li].add(n.midi));
         const p = parseVersion(song, s.versionId); need(p.events, `${where} ${s.songId}/${s.versionId}`); meter(p.time, where);
         if (p.pickup && !rhythms.has('pickup')) err(`${where}: starts before the first bar, not taught yet`);
         seconds += Math.min(150, 20 + 2 * p.length * 60 / p.tempo);
@@ -147,6 +187,9 @@ function checkLessons({ lessons, units, songs }) {
     if (min < 2.4 || min > 8.5) err(`takes about ${min.toFixed(1)} minutes`);
     lines.push(`  ${l.id.padEnd(5)} ${l.title.padEnd(34)} ${min.toFixed(1)} min  ${l.steps.map(s => s.type + (s.songId ? `:${s.songId}/${s.versionId}` : '')).join(', ')}`);
   }
+  // A promised key must soon be needed in a real song, and every unit brings back an old one.
+  lessons.forEach((l, i) => { for (const m of l.newNotes) if (![i, i + 1, i + 2, i + 3].some(k => usedIn[k]?.has(m))) errors.push(`${l.id}: ${noteName(m)} is taught but no song uses it by three lessons later`); });
+  for (const u of units) if (!lessons.some(l => l.unit === u.id && l.steps.some(s => s.review))) errors.push(`unit ${u.id} never plays an old song`);
   return { errors, lines, known, rhythms };
 }
 
@@ -189,7 +232,8 @@ export async function check({ only } = {}) {
   const l = checkLessons({ lessons, units, songs });
   errors.push(...l.errors); report.push(`\nLESSONS (${lessons.length} in ${units.length} units)`, ...l.lines);
   errors.push(...checkEar(earExercises)); report.push(`\nEAR EXERCISES (${earExercises.length})`);
-  for (const t of [...songs, ...warmups].flatMap(s => [s.blurb, s.why, ...Object.values(s.versions).map(v => v.about)]).filter(Boolean)) checkText(t).forEach(e => errors.push(e));
+  for (const u of units) [u.title, u.summary].forEach(t => checkText(t).forEach(e => errors.push(`${u.id}: ${e}`)));
+  for (const t of [...songs, ...warmups].flatMap(s => [s.origin, ...(s.tags ?? []), s.blurb, s.why, ...Object.values(s.versions).map(v => v.about)]).filter(Boolean)) checkText(t).forEach(e => errors.push(e));
   return { errors, report };
 }
 

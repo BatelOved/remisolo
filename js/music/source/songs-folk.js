@@ -3,7 +3,7 @@ import { seq, rep, hand, octave, shift, harmonise } from './build.js';
 const W = t => ({ about: t });
 
 // ---- Drunken Sailor ------------------------------------------------------------------------
-const sailor = 'A4q A4e A4e A4q A4e A4e | A4q D4q F4q A4q | G4q G4e G4e G4q G4e G4e | G4q C4q E4q G4q | A4q A4e A4e A4q A4e A4e | A4q B4q C5q D5q | C5q A4q G4q E4q | D4h D4h | A4h A4q. A4e | A4q D4q F4q A4q | G4h G4q. G4e | G4q C4q E4q G4q | A4h A4q. A4e | A4q B4q C5q D5q | C5q A4q G4q E4q | D4h D4h';
+const sailor = 'A4q A4e A4e A4q A4e A4e | A4q D4q F4q A4q | G4q G4e G4e G4q G4e G4e | G4q C4q E4q G4q | A4q^1 A4e A4e A4q A4e A4e | A4q B4q C5q D5q | C5q A4q G4q E4q | D4h D4h | A4h A4q. A4e | A4q D4q F4q A4q | G4h G4q. G4e | G4q C4q E4q G4q | A4h^1 A4q. A4e | A4q B4q C5q D5q | C5q A4q G4q E4q | D4h D4h';
 const sailorCh = 'Dm | Dm | C | C | Dm | Dm | C | Dm | Dm | Dm | C | C | Dm | Dm | C | Dm';
 
 // ---- Red River Valley ----------------------------------------------------------------------
@@ -22,6 +22,8 @@ const graceG = shift(grace, 4, 7), graceGCh = 'N | G | G | C | G | G | G G D | D
 
 // ---- Happy Birthday ------------------------------------------------------------------------
 const bday = 'D4q C4q F4q | E4h C4e C4e | D4q C4q G4q | F4h C4e C4e | C5q A4q F4q | E4q D4q Bb4e Bb4e | A4q F4q G4q';
+const bdayEnd = 'C5q^5 A4q^3 F4q^1 | E4q^2 D4q^1 Bb4e^4 Bb4e^4 | A4q^3 F4q^1 G4q^2 | F4h^1 Rq', bdayPlay = `${bday.split(' | ').slice(0, 4).join(' | ')} | ${bdayEnd}`;
+const dot = s => s.replaceAll('C4e C4e', 'C4e. C4s').replace('Bb4e^4 Bb4e^4', 'Bb4e.^4 Bb4s^4');
 const bdayDot = bday.replaceAll('C4e C4e', 'C4e. C4s').replace('Bb4e Bb4e', 'Bb4e. Bb4s');
 const bdayCh = 'N | F | C7 | C7 | F | F | Bb | F F C7 | F';
 
@@ -65,6 +67,9 @@ const luciaB = 'E5q D5q C5q | B4e A4e D5h | D5q C5q A4q | F#4e G4e C5h | E5e C5e
 const lucia = seq(luciaA, 'A4q G4h', luciaA, 'A4q G4h', luciaB, 'D5q A4q. B4e | D5q C5h', luciaB, 'D5q A4q. B4e | C5h.');
 const luciaCh = 'C | G7 | G7 | C | C | G7 | G7 | C | C | G7 | G7 | C | C | G7 | G7 | C | C | Dm | F | C | C | G7 | G7 | C | C | Dm | F | C | C | G7 | G7 | C';
 
+// ---- Go Down, Moses ------------------------------------------------------------------------
+const moses = 'C5q^5 C5q^5 B4q^4 B4q^4 | C5q^5 C5q^5 A4h^3 | E4q^1 E4q^1 G#4q.^3 G#4e^3', mosesCh = 'N | Am | Am | E | Am | Am | Am | E | Am';
+
 export default [
   {
     id: 'drunken-sailor', title: 'Drunken Sailor', composer: 'Traditional', origin: 'Sea shanty', level: 3, key: 'Dm', time: [4, 4], tempo: 116, tags: ['shanty', 'folk'],
@@ -74,6 +79,13 @@ export default [
       easy: { R: sailor, L: hand('fifth', sailorCh), ...W('Open fifths in the left hand') },
       medium: { R: sailor, L: hand('march', sailorCh), level: 4, tempo: 138, ...W('Full speed, with a rolling bass') }
     }, chords: sailorCh
+  },
+  {
+    id: 'go-down-moses', title: 'Go Down, Moses', composer: 'Traditional', origin: 'African American spiritual, 1800s', level: 2, key: 'Am', time: [4, 4], tempo: 76, tags: ['spiritual', 'calm'],
+    blurb: 'Enslaved people in the American South sang this story of Moses as a song about their own freedom.',
+    versionOrder: ['easy'],
+    versions: { easy: { pickup: 1, R: `E4q^1 | ${moses} | A4h.^4 E4q^1 | ${moses} | A4h.^4 Rq`, L: hand('bass', mosesCh, 4, 1).replaceAll('E2w', 'E3w'), ...W('The verse over quiet bass notes') } },
+    chords: mosesCh
   },
   {
     id: 'red-river-valley', title: 'Red River Valley', composer: 'Traditional', origin: 'North America', level: 3, key: 'F', time: [4, 4], tempo: 92, tags: ['folk', 'ballad'],
@@ -94,7 +106,7 @@ export default [
     }, chords: treeCh
   },
   {
-    id: 'amazing-grace', title: 'Amazing Grace', composer: 'Traditional', origin: 'United States, 1829', level: 2, key: 'C', time: [3, 4], tempo: 76, tags: ['hymn', 'favourite'],
+    id: 'amazing-grace', title: 'Amazing Grace', composer: 'Traditional', origin: 'United States, 1829', level: 2, key: 'C', time: [3, 4], tempo: 76, tags: ['hymn', 'favorite'],
     blurb: 'John Newton, once captain of slave ships, wrote the words; the melody, New Britain, was printed in 1829.',
     versionOrder: ['easy', 'medium', 'full'],
     versions: {
@@ -108,20 +120,20 @@ export default [
     }, chords: graceCh
   },
   {
-    id: 'happy-birthday', title: 'Happy Birthday', composer: 'Patty and Mildred Hill', origin: 'United States, 1893', level: 2, key: 'F', time: [3, 4], tempo: 96, tags: ['celebration', 'favourite'],
+    id: 'happy-birthday', title: 'Happy Birthday', composer: 'Patty and Mildred Hill', origin: 'United States, 1893', level: 2, key: 'F', time: [3, 4], tempo: 96, tags: ['celebration', 'favorite'],
     blurb: 'Two sisters from Kentucky wrote the tune as Good Morning to All, a greeting song for a kindergarten class.',
     versionOrder: ['easy', 'medium', 'full'],
     versions: {
-      easy: { pickup: 1, R: `C4e C4e | ${bday} | F4h Rq`, ...W('Right hand only') },
-      medium: { pickup: 1, R: `C4e. C4s | ${bdayDot} | F4h Rq`, L: hand('waltz', bdayCh, 3, 1), level: 3, tempo: 104, ...W('With a waltz bass') },
+      easy: { pickup: 1, R: `C4e C4e | ${bdayPlay}`, ...W('Right hand only') },
+      medium: { pickup: 1, R: `C4e. C4s | ${dot(bdayPlay)}`, L: hand('waltz', bdayCh, 3, 1), level: 3, tempo: 104, ...W('With a waltz bass') },
       full: {
-        pickup: 1, R: `C4e. C4s | ${bdayDot} | F4h C5e. C5s | ${harmonise(octave(`${bdayDot} | F4h Rq`, 1), bdayCh.slice(4), { time: [3, 4], floor: 65, flats: true })}`,
+        pickup: 1, R: `C4e. C4s | ${dot(bdayPlay).replace('F4h^1 Rq', 'F4h^1 C5e. C5s')} | ${harmonise(octave(`${bdayDot} | F4h Rq`, 1), bdayCh.slice(4), { time: [3, 4], floor: 65, flats: true })}`,
         L: hand('waltz', `${bdayCh} | ${bdayCh.slice(4)}`, 3, 1), chords: `${bdayCh} | ${bdayCh.slice(4)}`, level: 4, tempo: 112, ...W('Twice, the second time grander and higher')
       }
     }, chords: bdayCh
   },
   {
-    id: 'silent-night', title: 'Silent Night', composer: 'Franz Xaver Gruber', origin: 'Austria, 1818', level: 3, key: 'C', time: [3, 4], tempo: 84, tags: ['winter', 'favourite'],
+    id: 'silent-night', title: 'Silent Night', composer: 'Franz Xaver Gruber', origin: 'Austria, 1818', level: 3, key: 'C', time: [3, 4], tempo: 84, tags: ['winter', 'favorite'],
     blurb: 'First sung with a guitar in a village church near Salzburg on Christmas Eve 1818.',
     versionOrder: ['easy', 'medium', 'full'],
     versions: {
@@ -131,7 +143,7 @@ export default [
     }, chords: silentCh
   },
   {
-    id: 'brahms-lullaby', title: 'Lullaby', composer: 'Johannes Brahms', origin: 'Op. 49 No. 4, 1868', level: 3, key: 'C', time: [3, 4], tempo: 76, tags: ['classical', 'calm', 'favourite'],
+    id: 'brahms-lullaby', title: 'Lullaby', composer: 'Johannes Brahms', origin: 'Op. 49 No. 4, 1868', level: 3, key: 'C', time: [3, 4], tempo: 76, tags: ['classical', 'calm', 'favorite'],
     blurb: 'Brahms wrote it for a friend, Bertha Faber, when her second son was born.',
     versionOrder: ['easy', 'medium', 'full'],
     versions: {
@@ -141,7 +153,7 @@ export default [
     }, chords: lullCh
   },
   {
-    id: 'auld-lang-syne', title: 'Auld Lang Syne', composer: 'Traditional', origin: 'Scotland', level: 3, key: 'F', time: [4, 4], tempo: 92, tags: ['folk', 'celebration', 'favourite'],
+    id: 'auld-lang-syne', title: 'Auld Lang Syne', composer: 'Traditional', origin: 'Scotland', level: 3, key: 'F', time: [4, 4], tempo: 92, tags: ['folk', 'celebration', 'favorite'],
     blurb: 'Robert Burns sent the words to a publisher in 1788; the title means \u201clong, long ago\u201d.',
     versionOrder: ['easy', 'medium', 'full'],
     versions: {
@@ -160,7 +172,7 @@ export default [
     }, chords: joyCh
   },
   {
-    id: 'greensleeves', title: 'Greensleeves', composer: 'Traditional', origin: 'England, 1500s', level: 3, key: 'Am', time: [6, 8], tempo: 84, tags: ['folk', 'favourite'],
+    id: 'greensleeves', title: 'Greensleeves', composer: 'Traditional', origin: 'England, 1500s', level: 3, key: 'Am', time: [6, 8], tempo: 84, tags: ['folk', 'favorite'],
     blurb: 'Already famous in Shakespeare\u2019s day: he mentions it in The Merry Wives of Windsor.',
     versionOrder: ['easy', 'medium', 'full'],
     versions: {

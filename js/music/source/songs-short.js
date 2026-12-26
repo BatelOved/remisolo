@@ -14,8 +14,8 @@ const odeChords = 'C | G | C | C G | C | G | C | G C | G | G C | G C | D7 G | C 
 const twA = 'C4q C4q G4q G4q | A4q A4q G4h | F4q F4q E4q E4q | D4q D4q C4h';
 const twB = 'G4q G4q F4q F4q | E4q E4q D4h';
 const tw = seq(twA, twB, twB, twA);
-// The hand moves down one key for the third bar.
-const twEasy = tw.replaceAll('F4q F4q E4q E4q | D4q D4q C4h', 'F4q^4 F4q^4 E4q^3 E4q^3 | D4q^2 D4q^2 C4h^1');
+// The hand moves down one key for the third bar. Every repeated key keeps its finger.
+const twEasy = tw.replaceAll(twA, 'C4q^1 C4q^1 G4q^4 G4q^4 | A4q^5 A4q^5 G4h^4 | F4q^4 F4q^4 E4q^3 E4q^3 | D4q^2 D4q^2 C4h^1');
 const twCh = 'C | F C | F C | G C | C F | C G | C F | C G | C | F C | F C | G C';
 
 // ---- Jingle Bells --------------------------------------------------------------------------
@@ -25,8 +25,8 @@ const jbA = 'E4q E4q E4h | E4q E4q E4h | E4q G4q C4q. D4e | E4w | F4q F4q F4q. F
 const jbChorus = seq(jbA, 'E4q D4q D4q E4q | D4h G4h', jbA, 'G4q G4q F4q D4q | C4w');
 const jbCh = 'C | C | C | C | F | C | D7 | G | C | C | C | C | F | C | G7 | C';
 const jgA = 'B4q B4q B4h | B4q B4q B4h | B4q D5q G4q. A4e | B4w | C5q C5q C5q. C5e | C5q B4q B4q B4e B4e';
-const jgVerse = seq('D4q B4q A4q G4q | D4h. D4e D4e | D4q B4q A4q G4q | E4h. E4q | E4q C5q B4q A4q | F#4h. F#4q | D5q D5q C5q A4q | B4h. D4q',
-  'D4q B4q A4q G4q | D4h. D4q | D4q B4q A4q G4q | E4h. E4q | E4q C5q B4q A4q | D5q D5q D5q D5q | E5q D5q C5q A4q | G4h D5h');
+const jgVerse = seq('D4q B4q A4q G4q | D4h. D4e D4e | D4q B4q A4q G4q | E4w | E4q C5q B4q A4q | F#4w | D5q D5q C5q A4q | B4w',
+  'D4q B4q A4q G4q | D4w | D4q B4q A4q G4q | E4h. E4q | E4q C5q B4q A4q | D5q D5q D5q D5q | E5q D5q C5q A4q | G4h D5h');
 const jgFull = seq(jgVerse, jgA, 'B4q A4q A4q B4q | A4h D5h', jgA, 'D5q D5q C5q A4q | G4w');
 const jgCh = 'G | G | G | C | C Am | D | D7 | G | G | G | G | C | C Am | D | D7 | G | G | G | G | G | C | G | A7 | D | G | G | G | G | C | G | D7 | G';
 
@@ -48,6 +48,19 @@ const susV = 'B4q D5q D5q. E5e | D5q B4q G4q A4q | B4q B4q A4q G4q | A4h. G4e A4
 const susanna = `G4e A4e | ${susV} | G4h. G4e A4e | ${susV} | G4h Rh | C5h C5h | E5q E5h E5q | D5q D5q B4q G4q | A4h. G4e A4e | B4q D5q D5q. E5e | D5q B4q G4q A4q | B4q B4q A4q A4q | G4h Rh`;
 const susCh = 'N | G | G | G | D | G | G | G D7 | G | G | G | G | D | G | G | G D7 | G | C | C | G | D7 | G | G | G D7 | G';
 
+// ---- Goodnight, Ladies ---------------------------------------------------------------------
+const ladiesR = 'E4h C4h | Rh C4h | E4h C4h | D4h D4h | E4h C4h | F4h F4q F4q | E4q E4q D4q D4q | C4w | Rw | Rw | Rw | Rw | E4q D4q C4q D4q | E4q E4q E4h | D4q D4q E4q D4q | C4w';
+const ladiesL = 'Rw | G3h^1 Rh | Rw | Rw | Rw | Rw | Rw | Rw | E3q^3 D3q^4 C3q^5 D3q^4 | E3q^3 E3q^3 E3h^3 | D3q^4 D3q^4 D3h^4 | E3q^3 G3q^1 G3h^1 | Rw | Rw | Rw | Rw';
+
+// ---- Yankee Doodle -------------------------------------------------------------------------
+const yankee = 'G4q^2 G4q^2 A4q^3 B4q^4 | G4q^2 B4q^4 A4q^3 D4q^1 | G4q^3 G4q^3 A4q^4 B4q^5 | G4h^3 F#4h^2 | G4q^1 G4q^1 A4q^2 B4q^3 | C5q^4 B4q^3 A4q^2 G4q^1 | F#4q^3 D4q^1 E4q^2 F#4q^3 | G4h^4 G4h^4';
+const yankeeB = 'E4q.^3 F#4e^4 E4q^3 D4q^2 | E4q^3 F#4q^4 G4h^5 | D4q.^3 E4e^4 D4q^3 C4q^2 | B3h^1 D4h^2 | E4q.^3 F#4e^4 E4q^3 D4q^2 | E4q^3 F#4q^4 G4q^5 E4q^2 | D4q^1 G4q^4 F#4q^3 A4q^5 | G4h^4 G4h^4';
+const yankeeCh = 'G | G D7 | G | G D7 | G | C | D7 | G', yankeeBCh = 'C | C G | G | G | C | C | G D7 | G';
+
+// ---- Clementine ----------------------------------------------------------------------------
+const clem = 'F4q^2 C4q^1 A4e^4 A4e^4 | A4q^4 F4q^2 F4e^2 A4e^4 | C5q^5 C5q^5 Bb4e^4 A4e^3 | G4h^2 G4e^2 A4e^3 | Bb4q^4 Bb4q^4 A4e^3 G4e^2 | A4q^3 F4q^1 F4e^1 A4e^3 | G4q^2 C4q^1 E4e^2 G4e^3';
+const clemCh = 'F | F | F | C7 | C7 | F | C7 | F', clemAll = `F4e^2 F4e^2 | ${clem} | F4h^2 F4e^2 F4e^2 | ${clem} | F4h^2 Rq`;
+
 export default [
   {
     id: 'hot-cross-buns', title: 'Hot Cross Buns', composer: 'Traditional', origin: 'England', level: 1, key: 'C', time: [4, 4], tempo: 72, tags: ['first', 'nursery'],
@@ -55,14 +68,14 @@ export default [
     versionOrder: ['easy', 'medium', 'full'],
     versions: {
       easy: { R: 'E4h D4h | C4w | E4h D4h | C4w | C4q C4q C4q C4q | D4q D4q D4q D4q | E4h D4h | C4w', chords: 'C G | C | C G | C | C | G | C G | C', ...W('Right hand, three notes') },
-      medium: { L: 'E3h^3 D3h^4 | C3w^5 | E3h^3 D3h^4 | C3w^5 | C3q C3q C3q C3q | D3q D3q D3q D3q | E3h D3h | C3w', chords: 'C G | C | C G | C | C | G | C G | C', ...W('Left hand, three notes') },
+      medium: { L: 'E3h^3 D3h^4 | C3w^5 | E3h^3 D3h^4 | C3w^5 | C3q^5 C3q^5 C3q^5 C3q^5 | D3q^4 D3q^4 D3q^4 D3q^4 | E3h^3 D3h^4 | C3w^5', chords: 'C G | C | C G | C | C | G | C G | C', ...W('Left hand, three notes') },
       full: { R: seq(buns, buns), L: rep('C3q G3q C3h | C3q G3q C3h | C3h G3h | C3q G3q C3h', 2), tempo: 84, level: 2, ...W('Both hands, in its real rhythm') }
     },
     chords: 'C G C C | C G C C | C G | C G C C | C G C C | C G C C | C G | C G C C'
   },
   {
     id: 'au-clair-de-la-lune', title: 'Au clair de la lune', composer: 'Traditional', origin: 'France', level: 1, key: 'C', time: [4, 4], tempo: 84, tags: ['first', 'folk'],
-    blurb: 'A French song from the 1700s about knocking on a neighbour\u2019s door by moonlight to borrow a pen.',
+    blurb: 'A French song from the 1700s about knocking on a neighbor\u2019s door by moonlight to borrow a pen.',
     versionOrder: ['easy', 'medium'],
     versions: {
       easy: { R: rep('C4q C4q C4q D4q | E4h D4h | C4q E4q D4q D4q | C4w', 2), chords: 'C | C G | C G | C | C | C G | C G | C', ...W('Right hand, the opening on three notes') },
@@ -72,6 +85,13 @@ export default [
       }
     },
     chords: 'C | C G | C G | C | C | C G | C G | C | G | D7 | G D7 | G | C | C G | C G | C'
+  },
+  {
+    id: 'goodnight-ladies', title: 'Goodnight, Ladies', composer: 'Traditional', origin: 'United States, 1800s', level: 1, key: 'C', time: [4, 4], tempo: 88, tags: ['first', 'folk'],
+    blurb: 'A farewell song that glee clubs loved to close with. Its second half shares a tune with Mary Had a Little Lamb.',
+    versionOrder: ['easy'],
+    versions: { easy: { R: ladiesR, L: ladiesL, ...W('One melody, passed from hand to hand') } },
+    chords: 'C | C | C | G | C | F | C G | C | C | C | G | C | C | C | G | C'
   },
   {
     id: 'mary-had-a-little-lamb', title: 'Mary Had a Little Lamb', composer: 'Traditional', origin: 'United States', level: 1, key: 'C', time: [4, 4], tempo: 88, tags: ['first', 'nursery'],
@@ -101,13 +121,13 @@ export default [
       easy: { R: rhody, chords: 'C | C | G | G7 | C | C | G | C', ...W('Right hand only') },
       medium: {
         R: 'E4h E4q D4q | C4h C4h | Rw | Rw | G4h G4q F4q | E4h E4h | Rw | Rw | Rw | Rw | D4h D4h | F4q E4q D4q C4q | Rw | Rw | D4q C4q D4q E4q | C4w',
-        L: 'Rw | Rw | D3h D3h | F3q E3q D3q C3q | Rw | Rw | D3q C3q D3q E3q | C3w | E3h E3q D3q | C3h C3h | Rw | Rw | G3h G3q F3q | E3h E3h | Rw | Rw', ...W('The hands take turns, two bars each')
+        L: 'Rw | Rw | D3h^4 D3h^4 | F3q^2 E3q^3 D3q^4 C3q^5 | Rw | Rw | D3q^4 C3q^5 D3q^4 E3q^3 | C3w^5 | E3h^3 E3q^3 D3q^4 | C3h^5 C3h^5 | Rw | Rw | G3h^1 G3q^1 F3q^2 | E3h^3 E3h^3 | Rw | Rw', ...W('The hands take turns, two bars each')
       }
     },
     chords: 'C | C | G | G7 | C | C | G | C | C | C | G | G7 | C | C | G | C'
   },
   {
-    id: 'ode-to-joy', title: 'Ode to Joy', composer: 'Ludwig van Beethoven', origin: 'Symphony No. 9, 1824', level: 1, key: 'C', time: [4, 4], tempo: 96, tags: ['classical', 'favourite'],
+    id: 'ode-to-joy', title: 'Ode to Joy', composer: 'Ludwig van Beethoven', origin: 'Symphony No. 9, 1824', level: 1, key: 'C', time: [4, 4], tempo: 96, tags: ['classical', 'favorite'],
     blurb: 'Beethoven could no longer hear when he finished the symphony that ends with this melody; today it is the anthem of Europe.',
     versionOrder: ['easy', 'medium', 'full'],
     versions: {
@@ -121,7 +141,7 @@ export default [
     chords: odeChords
   },
   {
-    id: 'twinkle-twinkle', title: 'Twinkle, Twinkle, Little Star', composer: 'Traditional', origin: 'France, 1761', level: 1, key: 'C', time: [4, 4], tempo: 92, tags: ['nursery', 'favourite'],
+    id: 'twinkle-twinkle', title: 'Twinkle, Twinkle, Little Star', composer: 'Traditional', origin: 'France, 1761', level: 1, key: 'C', time: [4, 4], tempo: 92, tags: ['nursery', 'favorite'],
     blurb: 'The tune is the French song Ah! vous dirai-je, maman; Mozart wrote twelve piano variations on it.',
     versionOrder: ['easy', 'medium', 'full'],
     versions: {
@@ -132,7 +152,7 @@ export default [
     chords: twCh
   },
   {
-    id: 'jingle-bells', title: 'Jingle Bells', composer: 'James Lord Pierpont', origin: 'United States, 1857', level: 1, key: 'C', time: [4, 4], tempo: 100, tags: ['winter', 'favourite'],
+    id: 'jingle-bells', title: 'Jingle Bells', composer: 'James Lord Pierpont', origin: 'United States, 1857', level: 1, key: 'C', time: [4, 4], tempo: 100, tags: ['winter', 'favorite'],
     blurb: 'Published in 1857 as One Horse Open Sleigh. The words never mention Christmas at all.',
     versionOrder: ['easy', 'medium', 'full'],
     versions: {
@@ -143,7 +163,7 @@ export default [
     chords: jbCh
   },
   {
-    id: 'when-the-saints', title: 'When the Saints Go Marching In', composer: 'Traditional', origin: 'United States', level: 2, key: 'C', time: [4, 4], tempo: 112, tags: ['gospel', 'jazz', 'favourite'],
+    id: 'when-the-saints', title: 'When the Saints Go Marching In', composer: 'Traditional', origin: 'United States', level: 2, key: 'C', time: [4, 4], tempo: 112, tags: ['gospel', 'jazz', 'favorite'],
     blurb: 'A gospel hymn that New Orleans brass bands made famous around the world.',
     versionOrder: ['easy', 'medium', 'full'],
     versions: {
@@ -163,7 +183,7 @@ export default [
     versionOrder: ['easy', 'medium'],
     versions: {
       easy: { R: seq(frere, rep('C4q Rq C4h', 2)), L: seq(rep('Rw', 6), rep('Rq G3q Rh', 2)), chords: 'C | C | C | C | C | C | C G C C | C G C C', ...W('Right hand, with one low note for the left') },
-      medium: { R: seq(octave(frere, 1), rep('C5q G4q C5h', 2), 'C5w | Rw'), L: seq('Rw | Rw', octave(frere, -1), 'C3q G3q C3h | C3q G3q C3h'), level: 4, ...W('As a round: the left hand answers two bars later') }
+      medium: { R: seq(octave(frere, 1), rep('C5q G4q C5h', 2), 'C5w | Rw'), L: seq('Rw | Rw', octave(frere, -1), 'C3q^1 G2q^4 C3h^1 | C3q^1 G2q^4 C3h^1'), level: 4, ...W('As a round: the left hand answers two bars later') }
     },
     chords: 'C | C | C | C | C | C | C | C | C G C C | C G C C'
   },
@@ -196,6 +216,26 @@ export default [
       medium: { R: seq(row, row), L: rep(hand('sway', 'C | C | C | C | C | C | G G | C', 3), 2), level: 3, ...W('With a swaying left hand') }
     },
     chords: 'C | C | C | C | C | C | G7 | C | C | C | C | C | C | C | G7 | C'
+  },
+  {
+    id: 'yankee-doodle', title: 'Yankee Doodle', composer: 'Traditional', origin: 'United States, 1700s', level: 3, key: 'G', time: [4, 4], tempo: 104, tags: ['folk', 'march'],
+    blurb: 'British soldiers sang it to mock the American colonists, who liked it so much that they kept it.',
+    versionOrder: ['easy', 'medium'],
+    versions: {
+      easy: { R: yankee, L: hand('bass', yankeeCh), chords: yankeeCh, ...W('The verse in {G}, over single bass notes') },
+      medium: { R: seq(yankee, yankeeB), L: hand('march', `${yankeeCh} | ${yankeeBCh}`), level: 4, tempo: 120, ...W('Verse and chorus with a marching left hand') }
+    },
+    chords: `${yankeeCh} | ${yankeeBCh}`
+  },
+  {
+    id: 'clementine', title: 'Oh My Darling, Clementine', composer: 'Percy Montrose', origin: 'United States, 1884', level: 3, key: 'F', time: [3, 4], tempo: 96, tags: ['folk', 'ballad'],
+    blurb: 'A mock-tragic ballad from the days of the California gold rush, about a miner and his daughter.',
+    versionOrder: ['easy', 'medium'],
+    versions: {
+      easy: { pickup: 1, R: clemAll, L: hand('block', `N | ${clemCh} | ${clemCh}`.replaceAll('C7', 'C'), 3, 1), ...W('Verse and chorus with just two chords') },
+      medium: { pickup: 1, R: clemAll.replace(/([A-G]b?4)e(\^\d) ([A-G]b?4)e/g, '$1e.$2 $3s'), L: hand('waltz', `N | ${clemCh} | ${clemCh}`, 3, 1), tempo: 108, ...W('Its real rhythm over a waltz bass') }
+    },
+    chords: `N | ${clemCh} | ${clemCh}`
   },
   {
     id: 'oh-susanna', title: 'Oh! Susanna', composer: 'Stephen Foster', origin: 'United States, 1848', level: 3, key: 'G', time: [4, 4], tempo: 112, tags: ['folk'],
