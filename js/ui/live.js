@@ -58,9 +58,11 @@ export function screen(ctx, el, scope, params) {
   const mode = segmented([['flow', 'Keep going'], ['wait', 'Wait for me']], opts.mode, v => setOpt({ mode: v }), { label: 'How the song moves' });
   const hands = both ? segmented([['RL', 'Both'], ['R', 'Right'], ['L', 'Left']], opts.hands.length > 1 ? 'RL' : opts.hands[0], v => setOpt({ hands: v === 'RL' ? ['R', 'L'] : [v] }), { label: 'Hands' }) : null;
   const loopBtn = h('button.chip', { type: 'button', 'aria-pressed': 'false', onclick: () => pickLoop() }, icon('loop', 20), h('span', 'Loop'));
+  const bandBtn = warm ? null : h('button.chip', { type: 'button', 'aria-pressed': 'false', onclick: () => setOpt({ band: !opts.band }) }, icon('band', 20), 'Band');
   function refresh() {
     act.classList.toggle('falling', opts.falling);
     title.querySelector('.sub').textContent = [warm ? 'Warm-up' : versionName(versionId), both && opts.hands.length === 1 ? `${opts.hands[0] === 'R' ? 'right' : 'left'} hand` : null, opts.loop ? loopText() : null].filter(Boolean).join(', ');
+    if (bandBtn) { bandBtn.setAttribute('aria-pressed', String(opts.band)); bandBtn.hidden = opts.mode === 'wait'; }
     loopBtn.setAttribute('aria-pressed', String(!!opts.loop)); loopBtn.lastChild.textContent = opts.loop ? loopText() : 'Loop';
     tempo.set(opts.tempoPct); mode.set(opts.mode); hands?.set(opts.hands.length > 1 ? 'RL' : opts.hands[0]);
   }
@@ -70,7 +72,7 @@ export function screen(ctx, el, scope, params) {
     if (s === 'playing' || s === 'counting') { fill(dock, big('pause', 'Pause', () => stage.pause()), ib('restart', 'Start again', () => stage.play()), tempo, h('div.grow'), runEl, skipBtn, loopBtnQuiet()); runEl.textContent = ''; }
     else if (s === 'paused') fill(dock, big('play', 'Carry on', () => stage.resume()), ib('restart', 'Start again', () => stage.play()), tempo, h('div.grow'), btn('Finish here', finishEarly, { kind: 'soft sm' }));
     else if (s === 'demo') fill(dock, big('stop', 'Stop', () => stage.stop()), tempo, h('span', { style: { 'font-weight': 600 } }, 'Listen and watch the keys. Nothing is recorded.'));
-    else fill(dock, big('play', 'Play', () => stage.play()), btn('Listen', () => stage.demo(), { icon: 'ear', kind: 'soft', label: 'Listen first' }), mode, tempo, hands, h('div.grow'), loopBtn);
+    else fill(dock, big('play', 'Play', () => stage.play()), btn('Listen', () => stage.demo(), { icon: 'ear', kind: 'soft', label: 'Listen first' }), mode, tempo, hands, h('div.grow'), bandBtn, loopBtn);
     ctx.remember(s === 'idle' ? null : place());
   }
   // Offers a way on when a step has not been heard for a while.

@@ -35,7 +35,7 @@ export function notes(ctx, el, scope, params) {
   scope.defer(keep);
   function begin() {
     round?.close(); round = scope.child(); saved = false;
-    ctx.listening.begin(round, {});
+    ctx.listening.begin(round);
     const items = ctx.coach.pickNotes({ count: params.count ?? 16, ...(clef !== 'both' ? { clef } : {}), ...(params.focus ? { focus: params.focus } : {}) });
     drill = noteDrill(ctx, round, { kind: 'read', items, total: items.length, range: [48, 60, 79, ...items.map(i => i.midi)], onTouch: () => session.touch(), onDone: done });
     fill(body, drill.el); fill(dock, drill.box); drill.start();
@@ -58,7 +58,7 @@ export function reading(ctx, el, scope, params) {
     const session = ctx.coach.activity.start('reading-test', { planId: params.planId }), run = scope.child(); run.defer(() => session.end()); ctx.wake(run);
     const test = ctx.coach.readingTest(), t0 = performance.now(), clock = h('span.num.d.d3'), left = () => Math.max(0, 120 - Math.floor((performance.now() - t0) / 1000));
     const drill = noteDrill(ctx, run, { kind: 'read', quick: true, range: [36, 96], next: () => left() > 0 ? test.next() : null, onTouch: () => session.touch(), onAnswer: a => test.answer({ correct: a.correct, ms: a.ms }), onDone: () => finish() });
-    ctx.listening.begin(run, {});
+    ctx.listening.begin(run);
     let over = false;
     const tick = () => { const s = left(); clock.textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; if (!s) finish(); };
     fill(body, h('div', { style: { height: '100%', position: 'relative' } }, h('div', { style: { position: 'absolute', right: '26px', top: '14px' }, role: 'timer' }, clock), drill.el, h('div', { style: { position: 'absolute', left: '50%', bottom: '12px', transform: 'translateX(-50%)' } }, btn('I don’t know this one', () => { session.touch(); drill.skip(); }, { kind: 'soft sm' })))); fill(dock, drill.box);
@@ -109,7 +109,7 @@ export function ear(ctx, el, scope, params) {
       fill(acts, Object.entries(words).map(([k, t]) => btn(t, () => { if (answered) return; const ok = k === answer; say(ok ? `Yes, ${ctx.note(seq[0].midi)} then ${ctx.note(seq.at(-1).midi)}.` : `It was ${words[answer].toLowerCase()}: ${ctx.note(seq[0].midi)} then ${ctx.note(seq.at(-1).midi)}.`, ok ? 'ok pop' : 'bad', ok ? 'check' : 'cross'); result(ok); }, { icon: k, kind: 'soft' })));
     } else {
       fill(dots, seq.map(() => h('i'))); fill(dock, h('div.keysbox', piano.el));
-      ctx.listening.begin(mine, {}); ctx.listening.pause();
+      ctx.listening.begin(mine); ctx.listening.pause();
       fill(acts, btn('Hear it again', listen, { icon: 'ear', kind: 'soft' }), btn('Show me', () => { slips = 9; piano.set(seq[at].midi, 'hint'); }, { icon: 'help', kind: 'soft' }));
       mine.listen(ctx.input, 'note', e => {
         if (e.type !== 'on' || answered || playing) return; session.touch();

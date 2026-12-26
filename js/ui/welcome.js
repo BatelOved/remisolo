@@ -8,7 +8,7 @@ import { runCheck } from './soundcheck.js';
 export function screen(ctx, el, scope) {
   const left = h('div.l.gold-field'), right = h('div.r');
   fill(el, h('div.wel', left, right));
-  const art = (from, lit, on) => { const a = keysArt({ from, white: 7, kw: 70, kh: 420, lit, up: 118, handOver: { x: 0, y: 296, scale: 1.55, on } }); a.style.cssText = 'width:118%;max-width:none;position:absolute;top:0;left:0'; return a; };
+  const art = (from, lit, on) => { const a = keysArt({ from, white: 7, kw: 70, kh: 420, lit, up: 118, handOver: { x: 0, y: 296, scale: 1.55, on } }); a.classList.add('welkeys'); return a; };
   const pick = (ic, title, text, fn, pressed) => h('button.pick', { type: 'button', onclick: fn, 'aria-pressed': pressed == null ? null : String(pressed) }, h('span.i', icon(ic, 26)), h('span', h('b', title), h('small', text)), icon('next', 24));
   let inner = scope.child();
   const step = (picture, ...kids) => { inner.close(); inner = scope.child(); fill(left, picture); fill(right, kids); right.scrollTop = 0; right.querySelector('button')?.focus({ preventScroll: true }); };
@@ -37,6 +37,6 @@ export function screen(ctx, el, scope) {
     go();
   };
   const ready = () => { const l = ctx.music.lessons[0]; step(art(60, { 60: ctx.note(60), 62: ctx.note(62), 64: ctx.note(64) }, [1, 2, 3]), h('h1.d0', 'Ready when you are'), h('p.big', { style: { 'max-width': '36ch' } }, `Your first lesson is short: three keys, three fingers. It ends with a real song.`), h('div.row.wrap', btn('Start the first lesson', () => { ctx.set({ onboarded: true }); ctx.audio.unlock(); const plan = ctx.coach.today().plan.find(p => p.kind === 'lesson' && p.target?.lessonId === l.id); ctx.go('lesson', { lessonId: l.id, planId: plan?.id }, { replace: true }); }, { kind: 'gold xl', icon: 'play' })), link('Look around first', () => { ctx.set({ onboarded: true }); ctx.go('today', {}, { replace: true }); })); };
-  const posturePic = () => { const a = posture(); a.style.cssText = 'width:92%;margin:0 auto 60px'; return a; };
+  const posturePic = () => { const a = posture(); a.classList.add('welsit'); return a; };
   hello();
 }

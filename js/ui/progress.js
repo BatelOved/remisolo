@@ -10,6 +10,7 @@ let tab = 'overview';
 const day = (d, o = { day: 'numeric', month: 'short' }) => new Date(`${d}T12:00`).toLocaleDateString('en', o);
 const hours = m => m < 60 ? [String(m), m === 1 ? 'minute played' : 'minutes played'] : [`${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`, 'hours played'];
 
+const badgeIcon = b => { const t = `${b.id} ${b.title}`.toLowerCase(); return /streak|row|week|month|days|year/.test(t) ? 'flame' : /hour|min|session/.test(t) ? 'metronome' : /read/.test(t) ? 'book' : /note/.test(t) ? 'staff' : /lesson|path|unit/.test(t) ? 'path' : /hand/.test(t) ? 'hands' : /star/.test(t) ? 'star' : /song|repertoire/.test(t) ? 'songs' : 'star'; };
 /** A line for one measure from 0 to 100. Tap a point to read it. */
 export function lineChart(points, { width = 560, height = 220, name = 'Score' } = {}) {
   const l = 34, r = 46, t = 18, b = 30, n = points.length, X = i => n === 1 ? (l + width - r) / 2 : l + i * (width - l - r) / (n - 1), Y = v => t + (100 - v) * (height - t - b) / 100;
@@ -89,7 +90,7 @@ export function screen(ctx, el, scope, params) {
   }
   function badges() {
     const got = p.badges.filter(b => b.earned).length;
-    return [h('p.big', { style: { 'margin-bottom': '26px' } }, got ? `${got} of ${p.badges.length} earned.` : 'Your first badge is close.'), h('div.badges', [...p.badges].sort((a, b) => b.earned - a.earned).map(b => h('div.bdg', { class: b.earned ? '' : 'no' }, h('div.m', icon(b.earned ? 'star' : 'starOff', 34)), ctx.tx(b.title), h('small', b.earned ? day(b.date) : ctx.tx(b.text ?? '')), !b.earned && b.target > 1 ? h('small.num', `${b.progress} of ${b.target}`) : null)))];
+    return [h('p.big', { style: { 'margin-bottom': '26px' } }, got ? `${got} of ${p.badges.length} earned.` : 'Your first badge is close.'), h('div.badges', [...p.badges].sort((a, b) => b.earned - a.earned).map(b => h('div.bdg', { class: b.earned ? '' : 'no' }, h('div.m', icon(badgeIcon(b), 34)), ctx.tx(b.title), h('small', b.earned ? day(b.date) : ctx.tx(b.text ?? '')), !b.earned && b.target > 1 ? h('small.num', b.id.startsWith('hours') ? `${Math.floor(b.progress / 60)} of ${b.target / 60}` : `${b.progress} of ${b.target}`) : null)))];
   }
   fill(el, h('div.page', h('h1.d1', { style: { 'margin-bottom': '18px' } }, 'Progress'), bar, body)); draw();
 }

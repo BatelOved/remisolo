@@ -4,7 +4,7 @@ import { icon } from './icons.js';
 import { appMark } from './art.js';
 import { toast, dialog, btn, closeDialogs } from './widgets.js';
 import { createListening } from './listen.js';
-import { cheer } from './cheer.js';
+import { cheer, endCheer } from './cheer.js';
 import { label } from '../core/notation.js';
 import * as home from './home.js';
 import * as path from './path.js';
@@ -103,7 +103,8 @@ export function start({ music, coach, audio, input, theme, soundProblem }) {
   function show(name, params) {
     if (!SCREENS[name]) name = 'today';
     const old = current;
-    old?.scope.close(); audio.stopAll?.();
+    endCheer(); old?.scope.close(); audio.stopAll?.();
+    ctx.listening.reset();
     const scope = createScope(), el = h('div.screen.in', { 'data-screen': name, tabindex: '-1' });
     current = { name, params, scope };
     app.classList.toggle('full', FULL.has(name));
@@ -121,11 +122,12 @@ export function start({ music, coach, audio, input, theme, soundProblem }) {
   async function celebrate() {
     if (cheering) return; cheering = true;
     await new Promise(r => setTimeout(r, 250));
-    const list = ctx.cheerSoon.splice(0);
-    const day = list.find(c => c.kind === 'day');
+    if (FULL.has(current.name)) { cheering = false; return; }
+    const list = ctx.cheerSoon.splice(0), day = list.find(c => c.kind === 'day'), badges = list.filter(c => c.kind === 'badge');
     if (day) await cheer(ctx, day);
-    const rest = list.filter(c => c !== day);
-    for (const c of rest) { if (c.kind === 'badge' && !day) await cheer(ctx, c); else { toast(c.kind === 'goal' ? `Weekly goal reached: ${ctx.tx(c.text)}. ${c.bonus} bonus points.` : `New badge: ${ctx.tx(c.title)}`, 4200); await new Promise(r => setTimeout(r, rest.length > 1 ? 1500 : 0)); } }
+    if (badges.length === 1) await cheer(ctx, badges[0]);
+    if (badges.length > 1) await cheer(ctx, { kind: 'badge', title: `${badges.length} new badges`, text: badges.map(b => ctx.tx(b.title)).join(', ') });
+    for (const c of list.filter(x => x.kind === 'goal')) { toast(`Weekly goal reached: ${ctx.tx(c.text)}. ${c.bonus} bonus points.`, 4200); await new Promise(r => setTimeout(r, 1800)); }
     cheering = false;
     if (ctx.cheerSoon.length && !FULL.has(current.name)) celebrate();
   }

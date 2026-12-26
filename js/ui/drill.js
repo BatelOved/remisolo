@@ -10,7 +10,7 @@ const NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
 const nameOf = m => NAMES[m % 12] + (Math.floor(m / 12) - 1);
 /** One note large on its staff. */
 export function noteCard(midis, clef, sp = 17, names = 'none') {
-  const list = [midis].flat(), hand = clef === 'bass' ? 'L' : 'R', tok = list.length > 1 ? `[${list.map(nameOf).join(' ')}]w` : `${nameOf(list[0])}w`;
+  const list = [midis].flat().map(m => typeof m === 'number' ? nameOf(m) : m), hand = clef === 'bass' ? 'L' : 'R', tok = list.length > 1 ? `[${list.join(' ')}]w` : `${list[0]}w`;
   const v = parseVersion({ id: 'card', title: 'Note', time: [4, 4], key: 'C', tempo: 60, versions: { x: { [hand]: tok } } }, 'x');
   return svg(engrave(v, { sp, single: true, stretch: 1.1, clef, bare: true, numbers: false, fingers: false, names, margin: 0.8, label: `A note in the ${clef} clef` }).svg);
 }
@@ -31,16 +31,17 @@ export function noteDrill(ctx, scope, { kind, items, next, total, retry = true, 
   piano = createPiano({ from, to, names: ctx.names, show: quick || kind === 'find' ? 'none' : 'c', onDown: m => ctx.input.press(m), onUp: m => ctx.input.release(m) });
   box.append(piano.el);
   const say = (text, cls = '', ic) => { reply.className = `reply ${cls}`; fill(reply, ic ? icon(ic, 26) : null, h('span', text)); };
-  const help = quick ? null : btn('Show me', () => { if (!item || busy) return; if (!missed) { missed = true; } piano.set(item.midi, 'hint'); say(`It is ${ctx.note(item.midi)}, the marked key.`); onTouch?.(); }, { kind: 'soft sm', icon: 'help' });
+  const help = quick ? null : btn('Show me', () => { if (!item || busy) return; if (!missed) { missed = true; } piano.set(item.midi, 'hint'); say(`It is ${noteName()}, the marked key.`); onTouch?.(); }, { kind: 'soft sm', icon: 'help' });
 
+  const noteName = () => ctx.note(item.name ?? item.midi);
   function ask1() {
     if (scope.closed) return;
     item = next ? next() : pool.shift();
     if (!item) { ctx.input.setExpected?.([]); onDone(answers); return; }
     missed = false; busy = false; wrongs = 0; piano.clear(); say('');
     pips.children[answers.length]?.classList.add('now');
-    if (kind === 'find') fill(ask, 'Find ', h('em', { class: 'pop' }, ctx.note(item.midi)));
-    else { fill(card, h('div.pop', noteCard(item.midi, item.clef, size))); ask.textContent = ''; }
+    if (kind === 'find') fill(ask, 'Find ', h('em', { class: 'pop' }, noteName()));
+    else { fill(card, h('div.pop', noteCard(item.name ?? item.midi, item.clef, size))); ask.textContent = ''; }
     ctx.input.setExpected?.([{ midi: item.midi }]);
     shown = performance.now();
   }
@@ -58,8 +59,8 @@ export function noteDrill(ctx, scope, { kind, items, next, total, retry = true, 
       busy = true;
       if (quick) { settle(true); piano.flash(e.midi, 'ok', 250); scope.timeout(ask1, 260); return; }
       settle(!missed); piano.clear(); piano.set(e.midi, 'ok');
-      if (kind === 'read') fill(card, noteCard(item.midi, item.clef, size, ctx.names));
-      say(missed ? `Yes, that is ${ctx.note(item.midi)}.` : `${ctx.note(item.midi)}`, 'ok pop', 'check');
+      if (kind === 'read') fill(card, noteCard(item.name ?? item.midi, item.clef, size, ctx.names));
+      say(missed ? `Yes, that is ${noteName()}.` : `${noteName()}`, 'ok pop', 'check');
       scope.timeout(ask1, missed ? 1200 : 700);
       return;
     }

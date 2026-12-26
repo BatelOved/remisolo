@@ -28,9 +28,11 @@ export function createListening(ctx) {
     /** Lets one activity listen until its scope closes. onBackground runs when the app is hidden. */
     begin(scope, { onBackground } = {}) {
       const me = { onBackground };
-      owner = me; held = false; off = ctx.settings.listenWith === 'screen'; apply();
+      owner = me; held = false; if (ctx.settings.listenWith === 'screen') off = true; apply();
       scope.defer(() => { if (owner === me) { owner = null; input.stopListening(); draw(); } });
     },
+    /** A new screen: a microphone turned off on the last one may be used again. */
+    reset() { off = false; held = false; },
     pause: stopNow,
     resume() { if (!owner) return; held = false; return apply(); },
     get active() { return !!want(); },
@@ -41,12 +43,13 @@ export function createListening(ctx) {
   };
   function drawOne(el) {
     const s = input.status ?? {}, cable = s.source === 'cable';
-    el.className = 'pill';
+    el.className = 'pill'; el.style.paddingRight = '';
     if (cable) { el.classList.add('cable'); fill(el, icon('cable', 20), h('span', 'Cable connected')); return; }
     if (s.micOn) { el.classList.add('on'); fill(el, h('i.dot'), h('span', s.problem === 'noisy' ? 'Listening, noisy room' : 'Microphone on'), h('button', { type: 'button', onclick: () => { off = true; apply(); } }, 'Turn off')); return; }
     el.classList.add('off');
     if (starting && want()) { fill(el, h('i.dot'), h('span', 'Starting the microphone…')); return; }
     if (s.problem && want()) { fill(el, icon('micOff', 20), h('span', s.problem === 'refused' ? 'Microphone blocked' : 'Can’t hear the piano'), h('button', { type: 'button', onclick: help }, 'Fix')); return; }
+    if (!owner && !off) { el.style.paddingRight = '16px'; fill(el, icon('micOff', 20), h('span', 'Microphone off until you play')); return; }
     fill(el, icon('micOff', 20), h('span', 'Microphone off'), h('button', { type: 'button', onclick: () => { off = false; held = false; if (ctx.settings.listenWith === 'screen') ctx.set({ listenWith: 'auto' }); apply(); } }, 'Turn on'));
   }
   function draw() { for (const p of pills) if (p.isConnected || !p.dataset.seen) { if (p.isConnected) p.dataset.seen = '1'; drawOne(p); } else pills.delete(p); }
@@ -70,7 +73,7 @@ export function createListening(ctx) {
 
   input.on('status', draw);
   const hide = () => { if (!owner) { input.stopListening(); return; } const wasOn = !held; stopNow(); if (wasOn) owner.onBackground?.(); };
-  document.addEventListener('visibilitychange', () => { if (document.hidden) hide(); });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) hide(); else if (owner && held && !owner.onBackground) ctx.toast('The microphone went off when you left. Tap “Turn on” to go on.', 6000); });
   addEventListener('pagehide', hide);
   return api;
 }

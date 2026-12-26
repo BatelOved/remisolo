@@ -33,7 +33,7 @@ export function rhythmGame(ctx, scope, { pattern, tempo = 80, time = [4, 4], onD
       const i = notes.map((n, i) => ({ i, d: q - n.start })).filter(x => hits[x.i] == null && Math.abs(x.d) < win).sort((a, b) => Math.abs(a.d) - Math.abs(b.d))[0];
       if (i) { hits[i.i] = i.d; marks[i.i].className = 'ok'; } else if (q > -0.4) extra++;
     };
-    run.listen(ctx.input, 'note', e => { if (e.type === 'on') tap(e.time - (e.source === 'mic' ? ctx.settings.micOffsetMs || 0 : 0)); });
+    run.listen(ctx.input, 'note', e => { if (e.type === 'on') tap(e.time); });
     run.on(pad, 'pointerdown', e => { e.preventDefault(); pad.classList.add('down'); ctx.audio.playNote(60, { velocity: 70, dur: 0.25 }); tap(performance.now()); });
     run.on(pad, 'keydown', e => { if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) { e.preventDefault(); tap(performance.now()); } });
     for (const t of ['pointerup', 'pointercancel', 'pointerleave']) run.on(pad, t, () => pad.classList.remove('down'));

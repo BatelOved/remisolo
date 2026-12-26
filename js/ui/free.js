@@ -82,5 +82,5 @@ export function screen(ctx, el, scope, params) {
     fillList();
   }
   const act = h('div.act.falling', h('header.top', ib('close', 'Leave', () => ctx.back('practice'), { kind: '' }), h('h1.d', 'Free play'), h('div.grow'), ctx.listening.pill()), h('div', { style: { 'min-height': 0 } }, lane), h('div.dock.split', dock, box));
-  fill(el, act); draw(); ctx.listening.begin(scope, {});
+  fill(el, act); draw(); ctx.listening.begin(scope);
 }

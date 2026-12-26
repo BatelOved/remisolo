@@ -33,7 +33,13 @@ export function createStage(ctx, scope, cfg) {
   const quarterMs = () => 60000 / bpm();
   function startPos() { return opts.loop ? barStart(version, opts.loop.from) : 0; }
   function endPos() { return opts.loop ? barStart(version, opts.loop.to) + (version.pickup && opts.loop.to === 0 ? version.pickup : version.barLen) : version.length; }
-  const mine = () => version.notes.filter(n => opts.hands.includes(n.hand) && n.start >= startPos() - 1e-6 && n.start < endPos() - 1e-6);
+  let mineKey = '', mineList = [];
+  /** The notes the learner plays now: chosen hands, inside the loop. */
+  const mine = () => {
+    const key = `${opts.hands}|${opts.loop?.from}|${opts.loop?.to}`;
+    if (key !== mineKey) { mineKey = key; mineList = version.notes.filter(n => opts.hands.includes(n.hand) && n.start >= startPos() - 1e-6 && n.start < endPos() - 1e-6); }
+    return mineList;
+  };
   const others = () => version.hands.filter(x => !opts.hands.includes(x));
 
   // ---------- drawing ----------
@@ -212,8 +218,7 @@ export function createStage(ctx, scope, cfg) {
     if (e.type === 'off') { const t = held.get(e.midi); if (t) { t.dur = (e.time - t.at) / quarterMs(); held.delete(e.midi); } return; }
     if (state !== 'playing' && state !== 'counting') return;
     cfg.onTouch?.();
-    const offset = e.source === 'mic' ? ctx.settings.micOffsetMs || 0 : 0;
-    const time = e.time - offset;
+    const time = e.time;
     const q = opts.mode === 'wait' ? pos : player.timeToPosition(time);
     const out = judge.noteOn({ midi: e.midi, time, confidence: e.confidence, source: e.source }, q);
     const entry = { midi: e.midi, start: opts.mode === 'wait' ? (performance.now() - run.started) / quarterMs() : q, at: e.time, dur: 0.5, velocity: e.velocity, verdict: out[0]?.verdict ?? 'extra', noteId: out[0]?.noteId ?? null };

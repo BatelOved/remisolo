@@ -2,7 +2,7 @@
 import { h, fill, svg, plural } from './dom.js';
 import { icon } from './icons.js';
 import { btn, ib, segmented } from './widgets.js';
-import { picture } from './pictures.js';
+import { picture, spelling } from './pictures.js';
 import { noteDrill } from './drill.js';
 import { rhythmGame } from './rhythm.js';
 import { createStage } from './stage.js';
@@ -53,8 +53,9 @@ export function lesson(ctx, el, scope, params) {
     (STEP[s.type] ?? STEP.tip)(s);
     body.firstElementChild?.animate?.([{ opacity: 0, transform: 'translateX(24px)' }, { opacity: 1, transform: 'none' }], { duration: matchMedia('(prefers-reduced-motion: reduce)').matches ? 1 : 260, easing: 'cubic-bezier(.2,.8,.2,1)' });
   }
-  const listenHere = () => { pill.hidden = false; ctx.listening.begin(step, { onBackground: () => {} }); };
-  const pic = s => { const p = picture(ctx, s); return h('div.pic', { class: p.dataset.ground === 'ink' ? 'h-ink bleed' : 'gold-field' }, p); };
+  const listenHere = () => { pill.hidden = false; ctx.listening.begin(step); };
+  const spell = spelling(l.steps);
+  const pic = s => { const p = picture(ctx, { ...s, spell }); return h('div.pic', { class: p.dataset.ground === 'ink' ? 'h-ink bleed' : 'gold-field' }, p); };
   const STEP = {
     explain(s) {
       fill(body, h('div.lesson', pic(s), h('div.say', h('h1.d1', ctx.tx(s.title)), h('p.big', { style: { 'max-width': '40ch', 'font-size': '21px' } }, ctx.tx(s.text)), h('div.row', btn('Next', nextStep, { after: 'next', kind: 'gold' }), s.highlight?.length ? btn('Hear it', () => { ctx.audio.unlock(); s.highlight.forEach((m, i) => step.timeout(() => ctx.audio.playNote(m, { velocity: 75, dur: 0.9 }), i * 420)); }, { icon: 'sound', kind: 'soft' }) : null))));
@@ -96,7 +97,7 @@ export function lesson(ctx, el, scope, params) {
   function drill(kind, s) {
     listenHere();
     const list = []; let bag = [];
-    while (list.length < (s.count ?? 6)) { if (!bag.length) bag = [...s.notes].sort(() => Math.random() - 0.5); const m = bag.pop(); if (list.at(-1)?.midi === m && s.notes.length > 1) { bag.unshift(m); continue; } list.push({ midi: m, clef: s.clef ?? (m < 60 ? 'bass' : 'treble') }); }
+    while (list.length < (s.count ?? 6)) { if (!bag.length) bag = [...s.notes].sort(() => Math.random() - 0.5); const m = bag.pop(); if (list.at(-1)?.midi === m && s.notes.length > 1) { bag.unshift(m); continue; } list.push({ midi: m, name: spell.get(m), clef: s.clef ?? (m < 60 ? 'bass' : 'treble') }); }
     const d = noteDrill(ctx, step, { kind, items: list, total: list.length, range: s.notes, onTouch: touch, onAnswer: a => { if (kind === 'read') items.push(a); }, onDone: a => {
       const ok = a.filter(x => x.correct).length;
       ctx.listening.pause();

@@ -4,6 +4,9 @@ const progress = p => document.querySelectorAll('.sk i').forEach((k, i) => k.sty
 const theme = t => { document.documentElement.dataset.theme = t === 'dark' || (t !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches) ? 'dark' : 'light'; };
 theme('auto');
 
+// An early test version left a page cache behind; nothing uses it any more.
+navigator.serviceWorker?.getRegistrations?.().then(l => l.forEach(r => r.unregister())).catch(() => {});
+
 function failed(e) {
   console.error(e);
   splashText.replaceChildren('Part of the app did not arrive. Check the internet connection, then ', Object.assign(document.createElement('button'), { textContent: 'try again', className: 'link', onclick: () => location.reload() }), '.');
@@ -21,7 +24,8 @@ try {
   const audio = sound.createAudio();
   let soundProblem = false;
   try { await audio.load(p => progress(0.4 + 0.6 * p)); } catch (e) { console.warn('Sounds did not load', e); soundProblem = true; }
-  const input = engine.createInput({ getSettings: () => coach.settings });
+  const input = engine.createInput({ getSettings: () => { const s = coach.settings; return { ...s, micOffsetMs: s.micOffsetMs || undefined }; },   // not measured yet: the engine uses its own estimate
+     getPlaying: () => audio.sounding?.() ?? [] });
   progress(1);
   shell.start({ music, coach, audio, input, theme, soundProblem });
   splash.style.opacity = '0';
