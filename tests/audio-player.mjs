@@ -26,6 +26,12 @@ const results = await page.evaluate(async () => {
   p = audio.createPlayer(v, { tempo: 240, loop: { from: 1, to: 1 }, hands: ['R'], band: true, click: true, loopGap: 1 }); let loops = 0; p.on('loop', () => loops++); p.start(); await wait(3000); ok('loops', loops === 2, loops); ok('stays inside the loop', p.position() >= 3.4 && p.position() <= 8.6, p.position()); p.setTempo(200); await wait(200); p.stop();
   p = audio.createPlayer(v, { tempo: 400, hands: ['R'], band: true }); let end = 0; p.on('end', () => end++); p.start(); await wait(3400); ok('ends once', end === 1, end);
   p = audio.createPlayer(v, { tempo: 60, hands: ['R'], band: true }); p.start(); await wait(250); ok('knows what it sounds', audio.sounding().includes(60), audio.sounding()); p.stop(); audio.playNote(72, { dur: 0.2 }); audio.stopAll(); audio.setVolume(0.5);
+  for (const bad of ['loud', null, undefined, NaN, {}, Infinity]) { let threw = false; try { audio.setVolume(bad); } catch { threw = true; } ok(`setVolume(${String(bad)}) does not throw`, !threw); }
+  { const starts = [], real = AudioBufferSourceNode.prototype.start; AudioBufferSourceNode.prototype.start = function (...a) { starts.push(a[0]); return real.apply(this, a); };
+    for (const countInClick of [true, false]) { starts.length = 0; const x = audio.createPlayer(v, { tempo: 240, countIn: 1, countInClick }); x.start(); await wait(1100); x.stop(); ok(`count-in ${countInClick ? 'sounds' : 'is silent'}`, starts.length === (countInClick ? 4 : 0), starts.length); }
+    AudioBufferSourceNode.prototype.start = real; }
+  { let g = null; const real = AudioParam.prototype.setTargetAtTime; AudioParam.prototype.setTargetAtTime = function (x, ...a) { if (a[1] === 0.15) g = x; return real.call(this, x, ...a); };
+    const x = audio.createPlayer(v, { tempo: 60, band: true }); x.start(); audio.sounding(); ok('band is softer while the microphone listens', g === 0.5, g); await wait(1300); ok('and comes back afterwards', g === 1, g); x.stop(); AudioParam.prototype.setTargetAtTime = real; }
   void t0; return out;
 });
 for (const [n, good, info] of results) { if (!good) failed++; console.log(good ? 'ok' : 'NOT OK', '-', n, good ? '' : info); }

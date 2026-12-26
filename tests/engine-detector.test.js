@@ -69,3 +69,13 @@ test('tuning is measured', () => {
   const d = createDetector({ sampleRate: RATE }), x = render(piano, [{ midi: 60, at: 0.4, cents: 14 }], 1.2, RATE), y = render(piano, [{ midi: 60, at: 0.4 }], 1.2, RATE), e = createDetector({ sampleRate: RATE });
   d.push(x); e.push(y); assert.ok(Math.abs(d.measureTuning(60) - e.measureTuning(60) - 14) < 4);
 });
+test('chords of the backing band do not make the note that is due sound right; the learner playing along still counts', () => {
+  const chords = [[43, 60, 67], [60, 67], [55, 62, 71], [48, 65, 72], [36, 55, 64], [41, 57, 60]], dues = [[64], [64], [67], [69], [60], [65]]; let fooled = 0, heard = 0;
+  for (const seed of [1, 2, 3, 4]) chords.forEach((c, i) => {
+    const r = makeRandom(seed * 31 + i), band = c.map((midi, k) => ({ midi, at: 0.5 + 0.018 * k })), playing = t => t > 0.42 && t < 0.72 ? c : [];
+    const room = (x, l) => loud(D.noise(D.room(D.smallSpeaker(x, RATE, r), RATE, r, { rt: 0.4, wet: 0.5 }), RATE, r, { snr: 22 }), l), app = room(render(piano, band, 1.3, RATE), 0.01), key = loud(render(piano, [{ midi: dues[i][0], at: 0.5 }], 1.3, RATE), 0.03);
+    if (sure(hear(app, { due: dues[i], playing })).length) fooled++;
+    if (sure(hear(app.map((v, k) => v + key[k]), { due: dues[i], playing })).includes(dues[i][0])) heard++;
+  });
+  assert.equal(fooled, 0); assert.ok(heard >= 22, `${heard} of 24`);
+});

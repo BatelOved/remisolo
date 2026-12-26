@@ -10,6 +10,7 @@ import { recognise } from './net.js';
 
 const SURE = [0.95, 0.92, 0.88, 0.8, 0.6];          // needed at each look for any key
 const SURE_DUE = [0.75, 0.6, 0.5, 0.4, 0.25];      // needed for a key that is due now, when no other key fits better
+const SURE_APP = 0.9;                               // needed while the app itself has just struck something: its sound comes back through the room
 const LOW_SURE = 0.6;                               // events below this are only a guess
 const GUESS = 0.25;
 const MASKS = [12, 19, 24];
@@ -43,9 +44,11 @@ export function createDetector({ sampleRate, tuningCents = 0 }) {
     look(buf, at(o.at), step, cents, grid); recognise(grid, step, p);
     const now = o.at / RATE; let best = -1;
     const isDue = m => due.includes(m), own = m => { const t = playing.get(m); return t !== undefined && t > now - 0.15; };
+    let app = false; for (const t of playing.values()) if (t > now - 0.15) app = true;
     const add = (m, conf) => {
       if (now - (last.get(m) ?? -9) < 0.12) { o.any = true; return; }
-      if (own(m)) { if (!isDue(m)) return; conf = Math.min(conf, 0.4); }
+      if (own(m) && !isDue(m)) return;
+      if (own(m) || app && conf < SURE_APP) conf = Math.min(conf, 0.4);     // perhaps the learner, perhaps the band
       last.set(m, now); o.done.add(m); o.any = o.any || conf >= LOW_SURE; o.vel ??= strength(o.at);
       events.push({ type: 'on', midi: m, time: now, velocity: o.vel, confidence: conf, decided: (o.at + LENGTHS[step]) / RATE });
       if (conf >= LOW_SURE) sounding.set(m, { peak: power(m, o.at + 400, 1536), low: 0, since: o.at });

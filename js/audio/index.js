@@ -8,12 +8,13 @@ const PIANO = Array.from({ length: 21 }, (_, i) => 36 + 3 * i), BASS = [28, 32, 
 const LOOKAHEAD = 0.25, TICK = 25, TAIL = 0.55;                // seconds, milliseconds, seconds
 const LEVEL = { piano: 0.95, bass: 0.033, strings: 0.011,          // bass and strings: loudness (RMS) at a normal touch
   pluck: 0.2, kick: 0.3, brush: 0.22, shaker: 0.14, click: 0.5 };
+const SOFT_BAND = 0.5;
 const ROOT = new URL('../../assets/sounds/', import.meta.url);
 
 export function createAudio({ env = globalThis } = {}) {
   const Ctx = env.AudioContext ?? env.webkitAudioContext, nav = env.navigator, doc = env.document;
   const pageNow = () => env.performance.now();
-  let ctx = null, out = null, volume = 1, wanted = false;
+  let ctx = null, out = null, volume = 0.8 ** 1.5, wanted = false;
   const files = new Map(), buffers = {}, voices = new Set(), players = new Set(), ringing = [];
 
   // ---- engine and iPad rules: sound may only start from a tap, and must be woken again after a call or another app
@@ -89,13 +90,13 @@ export function createAudio({ env = globalThis } = {}) {
     if (voices.size > 90) { const old = [...voices].filter(x => x.at < ctx.currentTime).sort((a, b) => a.at - b.at)[0]; old?.stop(); }
     return v;
   }
-  function piano(owner, midi, velocity, at, dur, gainScale = 1) {
+  function piano(owner, midi, velocity, at, dur, gainScale = 1, to = out.piano) {
     const s = sample('piano', PIANO, midi); if (!s) return null;
     const src = ctx.createBufferSource(), soft = ctx.createBiquadFilter(), g = ctx.createGain(), v = Math.max(1, Math.min(127, velocity)) / 127;
     src.buffer = s.buffer; src.playbackRate.value = 2 ** ((midi - s.midi) / 12);
     const f = 440 * 2 ** ((midi - 69) / 12);
     soft.type = 'lowpass'; soft.frequency.value = Math.min(19000, Math.max(f * 3, 900 + 17000 * v ** 1.6)); soft.Q.value = 0.3;
-    g.gain.value = LEVEL.piano * gainScale * (0.1 + 0.9 * v ** 1.7); g.connect(out.piano);
+    g.gain.value = LEVEL.piano * gainScale * (0.1 + 0.9 * v ** 1.7); g.connect(to);
     src.start(at, s.start);
     return start(owner, src, [soft, g], at, midi > 90 ? at + Math.max(dur, 1.2) : at + Math.max(dur, 0.08), midi < 48 ? 0.13 : 0.09, midi);
   }
@@ -111,10 +112,14 @@ export function createAudio({ env = globalThis } = {}) {
       g.gain.setValueAtTime(0, at); g.gain.linearRampToValueAtTime(LEVEL.strings / s.rms * v / 0.38, at + rise);
       src.start(at, s.start); return start(owner, src, [dark, g], at, at + Math.max(rise + 0.02, dur - 0.05), 0.16, e.midi, false);
     }
-    if (e.part === 'pluck') { g.disconnect(); return piano(owner, e.midi, e.velocity, at, dur, LEVEL.pluck * 2.2); }
+    if (e.part === 'pluck') { g.disconnect(); return piano(owner, e.midi, e.velocity, at, dur, LEVEL.pluck * 2.2, out.band); }
     src.buffer = buffers[e.part]; g.gain.value = (LEVEL[e.part] ?? 0.2) * v * 2; src.start(at); return start(owner, src, [g], at, Infinity, 0);
   }
   function tick(owner, accent, at) { const src = ctx.createBufferSource(), g = ctx.createGain(); src.buffer = buffers[accent ? 'accent' : 'click']; g.gain.value = LEVEL.click; g.connect(out.master); src.start(at); return start(owner, src, [g], at, Infinity, 0); }
+
+  /** While the microphone listens, the band plays at half its level, so that less of it comes back through the room. */
+  let asked = -Infinity, soft = false;
+  function balance() { const s = pageNow() - asked < 1000; if (s === soft || !out) return; soft = s; out.band.gain.setTargetAtTime(s ? SOFT_BAND : 1, ctx.currentTime, 0.15); }
 
   // ---- player
   function createPlayer(version, { tempo = version.tempo, hands = [], band = false, click = false, loop = null, countIn = 0, countInClick = true, loopGap = 0 } = {}) {
@@ -152,6 +157,7 @@ export function createAudio({ env = globalThis } = {}) {
     const endRun = move.lead + move.len;
     function pump() {
       if (state !== 'playing' || dead) return;
+      balance();
       if (ctx.state !== 'running') return;                     // interrupted: the clock stands still and so does the song
       const now = clock(), here = move.runAt(now), until = move.runAt(now + LOOKAHEAD), limit = loop ? until : Math.min(until, endRun);
       if (limit > sent) {
@@ -203,9 +209,11 @@ export function createAudio({ env = globalThis } = {}) {
     playNote(midi, { velocity = 80, when, dur = 1 } = {}) { build(); const at = Math.max(when ?? 0, ctx.currentTime + 0.002), v = piano(null, midi, velocity, at, dur); return { stop: () => v?.stop(ctx.currentTime, 0.08) }; },
     stopAll() { if (ctx) for (const v of [...voices]) v.stop(ctx.currentTime, 0.03); },
     createPlayer,
-    /** Keys the app itself struck a moment ago. Give this to the listening engine (getPlaying): a held note cannot be mistaken for a new key press. */
-    sounding() { if (!ctx) return []; const t = ctx.currentTime, r = new Set(); for (let i = ringing.length - 1; i >= 0; i--) { const v = ringing[i]; if (v.at < t - 0.2 || v.gone && v.at > t) { ringing.splice(i, 1); continue; } if (v.at <= t + 0.03) r.add(v.midi); } return [...r]; },
-    setVolume(v) { volume = Math.max(0, Math.min(1, v)) ** 1.5; if (out) out.master.gain.setTargetAtTime(volume, ctx.currentTime, 0.02); },
+    /** Keys the app itself struck a moment ago. Give this to the listening engine (getPlaying): a held note cannot be mistaken for a new key press.
+     *  Only the open microphone asks, which is how the band knows to play softer. */
+    sounding() { if (!ctx) return []; asked = pageNow(); balance(); const t = ctx.currentTime, r = new Set(); for (let i = ringing.length - 1; i >= 0; i--) { const v = ringing[i]; if (v.at < t - 0.2 || v.gone && v.at > t) { ringing.splice(i, 1); continue; } if (v.at <= t + 0.03) r.add(v.midi); } return [...r]; },
+    /** 0 to 1. Never throws: a value that is no number leaves the volume as it was. */
+    setVolume(v) { if (typeof v !== 'number' || !Number.isFinite(v)) return; volume = Math.max(0, Math.min(1, v)) ** 1.5; try { out?.master.gain.setTargetAtTime(volume, ctx.currentTime, 0.02); } catch { /* closed */ } },
     get now() { return ctx?.currentTime ?? 0; },
     get context() { return ctx; },
     get running() { return ctx?.state === 'running'; },

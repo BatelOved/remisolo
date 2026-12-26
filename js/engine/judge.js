@@ -162,8 +162,8 @@ export function createJudge({ notes, tempo = 80, mode = 'flow', source = 'cable'
       const { pitch, score, ...all } = grade(heads, extras.length, 8), timing = mode === 'wait' ? null : all.timing, settled = heads.filter(n => n.state);
       // A key hidden under its lower octave counts as heard: nobody could tell, and the learner should not lose stars for it.
       // Heard: how much of the song there is an honest verdict for. Silence is not an answer either:
-      // a song in which nothing at all was picked up was not heard.
-      const played = n => good(n) || n.heardWrong, heard = heads.some(n => n.state && played(n)) ? 100 * settled.filter(n => n.state !== 'unsure' || under(n)).length / heads.length : 0;
+      // a song in which nothing was picked up was not heard. By microphone a key or two in a whole song may have been the app itself.
+      const played = n => good(n) || n.heardWrong, clear = heads.filter(n => n.state && played(n)).length, heard = clear > (input === 'mic' ? heads.length * 0.04 : 0) ? 100 * settled.filter(n => n.state !== 'unsure' || under(n)).length / heads.length : 0;
       const attempted = heads.filter(n => n.state === 'unsure' || played(n)).length / Math.max(1, heads.length);
       const stars = heard < 80 || attempted < 0.8 || extras.length > Math.max(2, heads.length * 0.2) ? 0 : score >= 90 ? 3 : score >= 75 ? 2 : score >= 55 ? 1 : 0;
       const bars = [...new Set(list.map(n => n.bar))].sort((a, b) => a - b);
