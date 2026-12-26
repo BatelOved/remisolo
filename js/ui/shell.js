@@ -5,7 +5,8 @@ import { appMark } from './art.js';
 import { toast, dialog, btn, closeDialogs } from './widgets.js';
 import { createListening, PROBLEM } from './listen.js';
 import { cheer, endCheer } from './cheer.js';
-import { label } from '../core/notation.js';
+import { label, midiOf } from '../core/notation.js';
+import { tellApart } from './words.js';
 import * as home from './home.js';
 import * as path from './path.js';
 import * as songs from './songs.js';
@@ -43,7 +44,10 @@ export function start({ music, coach, audio, input, theme, soundProblem }) {
     get names() { return coach.settings.noteNames; },
     set: patch => coach.setSettings(patch),
     /** Text from lessons, songs and the coach: {C4} becomes Do or C. */
-    tx: s => String(s ?? '').replace(/\{([A-G](?:#|b|n)?\d?)\}/g, (_, n) => label(n, ctx.names)),
+    tx: s => String(s ?? '').replace(/\{[A-G][#b]?\d\}(?:(?:, | and | or |, and )\{[A-G][#b]?\d\})+/g, list => {
+      const notes = [...list.matchAll(/\{([^}]+)\}/g)].map(m => m[1]), midis = notes.map(midiOf), said = tellApart(midis, m => label(notes[midis.indexOf(m)], ctx.names)); let i = 0;
+      return list.replace(/\{[^}]+\}/g, () => said[i++]);
+    }).replace(/\{([A-G](?:#|b|n)?\d?)\}/g, (_, n) => label(n, ctx.names)),
     note: (m, octave) => label(m, ctx.names, octave),
     toast, dialog,
     go(name, params = {}, { replace = false } = {}) {
@@ -84,7 +88,9 @@ export function start({ music, coach, audio, input, theme, soundProblem }) {
       if (item.kind === 'reading-test') return ctx.go('reading', meta);
       return ctx.go('free', meta);
     },
-    cheerSoon: []
+    cheerSoon: [],
+    /** A screen says when its activity is over and its result is showing, so a celebration may come. */
+    resting(yes) { if (!current) return; current.rest = yes; if (yes) celebrate(); }
   };
   ctx.listening = createListening(ctx);
   if (location.hostname === 'localhost' || location.hostname === '127.0.0.1') globalThis.remisolo = ctx;   // for the automatic tests only
@@ -110,30 +116,30 @@ export function start({ music, coach, audio, input, theme, soundProblem }) {
     endCheer(); old?.scope.close(); audio.stopAll?.();
     ctx.listening.reset();
     const scope = createScope(), el = h('div.screen.in', { 'data-screen': name, tabindex: '-1' });
-    current = { name, params, scope };
+    current = { name, params, scope, rest: !FULL.has(name) || name === 'results' };
     app.classList.toggle('full', FULL.has(name));
     navButtons.forEach((b, id) => { if (id === (PARENT[name] ?? (name === 'warmups' ? 'practice' : name))) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
     stageEl.replaceChildren(el);
     ctx.remember(null);
     try { SCREENS[name](ctx, el, scope, params); } catch (e) { console.error(e); fill(el, h('div.page', h('h1.d1', 'Something went wrong here'), h('p.big', { style: { margin: '16px 0 24px' } }, 'Your progress is safe. Go back and try again.'), btn('Back to today', () => ctx.go('today')))); }
     el.focus({ preventScroll: true });
-    if (!FULL.has(name)) celebrate();
+    if (current.rest) celebrate();
   }
 
   // Celebrations wait until the learner is not playing.
-  coach.on('celebrate', c => { ctx.cheerSoon.push(c); if (current && !FULL.has(current.name)) celebrate(); });
+  coach.on('celebrate', c => { ctx.cheerSoon.push(c); if (current?.rest) celebrate(); });
   let cheering = false;
   async function celebrate() {
     if (cheering) return; cheering = true;
-    await new Promise(r => setTimeout(r, 250));
-    if (FULL.has(current.name)) { cheering = false; return; }
+    await new Promise(r => setTimeout(r, FULL.has(current.name) ? 900 : 250));   // the result is seen first
+    if (!current.rest) { cheering = false; return; }
     const list = ctx.cheerSoon.splice(0), day = list.find(c => c.kind === 'day'), badges = list.filter(c => c.kind === 'badge');
     if (day) await cheer(ctx, day);
     if (badges.length === 1) await cheer(ctx, badges[0]);
     if (badges.length > 1) await cheer(ctx, { kind: 'badge', title: `${badges.length} new badges`, text: badges.map(b => ctx.tx(b.title)).join(', ') });
     for (const c of list.filter(x => x.kind === 'goal')) { toast(`Weekly goal reached: ${ctx.tx(c.text)}. ${c.bonus} bonus points.`, 4200, { top: true }); await new Promise(r => setTimeout(r, 1800)); }
     cheering = false;
-    if (ctx.cheerSoon.length && !FULL.has(current.name)) celebrate();
+    if (ctx.cheerSoon.length && current.rest) celebrate();
   }
   ctx.celebrate = celebrate;
 

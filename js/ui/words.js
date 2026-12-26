@@ -2,6 +2,14 @@
 const BLACK = new Set([1, 3, 6, 8, 10]), white = m => !BLACK.has(((m % 12) + 12) % 12);
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
+/** What coach.importBackup() brought back. */
+export function restored({ added = 0, updated = 0, recordings = 0, settings = 0 }) {
+  const parts = [added && plural(added, 'new entry', 'new entries'), recordings && plural(recordings, 'recording')].filter(Boolean);
+  if (parts.length) return `Restored: ${parts.join(' and ')}${settings ? ', and your settings' : ''}. Nothing is doubled.`;
+  if (updated) return 'Restored. Some entries here were completed from the backup.';
+  return settings ? 'Your settings are back. There was nothing else new in this backup.' : 'Everything in this backup was already here.';
+}
+
 /** The headline follows the score and never promises more. */
 export function headline(r) {
   if (r.heard < 80) return 'I couldn’t hear enough';
@@ -15,12 +23,12 @@ export function headline(r) {
 export const barWord = n => n > 0 ? `bar ${n}` : 'the start';
 /** from and to as printed; 0 is the upbeat. */
 export const barsWord = (from, to) => from === to ? barWord(from) : from > 0 ? `bars ${from} to ${to}` : `the start to bar ${to}`;
-const cap = s => s[0].toUpperCase() + s.slice(1);
+export const cap = s => s[0].toUpperCase() + s.slice(1);
 
 /**
  * One fact from judge.result() as a sentence. o: { num: bar index -> printed number, note: midi -> name, both: two hands in play }
  */
-export function factText(f, { num, note, both = false }) {
+export function factText(f, { num, note, both = false, looped = false }) {
   const a = num(f.bars[0]), b = num(f.bars[1] ?? f.bars[0]), n = f.count ?? 1;
   const where = cap(a === b ? barWord(a) : a > 0 ? `bars ${a}–${b}` : `start to bar ${b}`) + (both && (f.hand === 'L' || f.hand === 'R') ? `, ${f.hand === 'L' ? 'left' : 'right'} hand` : '');
   const say = t => `${where}: ${t}`;
@@ -30,10 +38,36 @@ export function factText(f, { num, note, both = false }) {
     if ((f.played - f.expected) % 12 === 0 && f.played !== f.expected) return say(`the right name, but the ${note(f.expected)} ${f.played > f.expected ? 'further left' : 'further right'}.`);
     return say(`you played ${note(f.played)}${n > 1 ? (n === 2 ? ' twice' : ` ${n} times`) : ''}, the note was ${note(f.expected)}.`);
   }
+  if (f.type === 'octave') {
+    const high = f.up ?? f.played > f.expected, to = f.expected == null ? 'octave' : note(f.expected);
+    return say(`you played it one octave ${high ? 'higher' : 'lower'}. Move your hand ${high ? 'down' : 'up'} to the next ${to}.`);
+  }
+  if (f.whole && (f.type === 'early' || f.type === 'late')) return `You were a little ${f.type} ${looped ? 'all the way through' : 'through the whole song'}. A slower speed gives you time.`;
   if (f.type === 'missed') return say(n === 1 && f.expected != null ? `${note(f.expected)} was missing.` : `${plural(n, 'note')} ${n === 1 ? 'was' : 'were'} missing.`);
   if (f.type === 'early') return say('a little early.');
   if (f.type === 'late') return say('a little late.');
   return say(n > 1 ? `${n} extra keys.` : 'an extra key.');
+}
+
+/** Early or late nearly everywhere, not in one place. total: how many bars were played. */
+export const wholeSong = (f, total) => (f.type === 'early' || f.type === 'late') && (!!f.whole || total >= 6 && f.bars[1] - f.bars[0] + 1 >= total * 0.7);
+/** The next easier speed to offer, or null when it is slow already. */
+export const easier = pct => pct > 80 ? 80 : pct > 60 ? 60 : pct > 45 ? 45 : null;
+/** The most serious thing in a bar: one mark says enough. notes: judge.result().perNote of that bar */
+export const barMark = notes => ['wrong', 'missed', 'late', 'early'].find(v => notes.some(n => n.verdict === v)) ?? null;
+/** Names for a row of keys. When two of them share a name, they become "low La" and "high La". */
+export function tellApart(midis, name) {
+  const names = midis.map(name);
+  return midis.map((m, i) => {
+    const same = [...new Set(midis.filter((_, j) => names[j] === names[i]))].sort((a, b) => a - b), at = same.indexOf(m);
+    return same.length < 2 ? names[i] : `${at === 0 ? 'low' : at === same.length - 1 ? 'high' : 'middle'} ${names[i]}`;
+  });
+}
+
+/** A key that was heard as another one: the same name in another octave needs to say so. */
+export function heardWrong(asked, heard, note) {
+  const d = heard - asked, n = Math.abs(d) / 12;
+  return d && d % 12 === 0 ? `I heard ${note(heard)}, but ${n === 1 ? 'one octave' : `${n} octaves`} too ${d > 0 ? 'high' : 'low'}` : `I heard ${note(heard)}`;
 }
 
 /** For a bar that needs work when no single fact is certain. perNote: judge.result().perNote; w: { from, to } bar indices */

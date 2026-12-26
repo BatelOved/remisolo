@@ -7,6 +7,7 @@ import { createPiano, rangeFor } from './piano.js';
 import { keysArt } from './art.js';
 import { parseVersion } from '../core/notation.js';
 import { incipit } from './songs.js';
+import { tellApart, cap } from './words.js';
 
 export function screen(ctx, el, scope) {
   const p = ctx.coach.progress(), read = p.reading.at(-1), warm = ctx.music.warmups.length;
@@ -34,17 +35,17 @@ export function notes(ctx, el, scope, params) {
   const keep = () => { const a = drill?.answers; if (a?.length && !saved) { saved = true; ctx.coach.record({ type: 'notes', items: a, planId: params.planId }); } };
   scope.defer(keep);
   function begin() {
-    round?.close(); round = scope.child(); saved = false;
+    round?.close(); round = scope.child(); saved = false; ctx.resting(false);
     ctx.listening.begin(round);
     const items = ctx.coach.pickNotes({ count: params.count ?? 16, ...(clef !== 'both' ? { clef } : {}), ...(params.focus ? { focus: params.focus } : {}) });
     drill = noteDrill(ctx, round, { kind: 'read', items, total: items.length, range: [48, 60, 79, ...items.map(i => i.midi)], onTouch: () => session.touch(), onDone: done });
     fill(body, drill.el); fill(dock, drill.box); drill.start();
   }
   function done(list) {
-    keep(); ctx.listening.pause(); fill(dock);
-    const ok = list.filter(a => a.correct).length, slow = [...new Set(list.filter(a => !a.correct).map(a => ctx.note(a.midi)))], avg = list.filter(a => a.correct).reduce((s, a) => s + a.ms, 0) / (ok || 1) / 1000;
+    keep(); ctx.listening.pause(); fill(dock); ctx.resting(true);
+    const ok = list.filter(a => a.correct).length, slow = tellApart([...new Set(list.filter(a => !a.correct).map(a => a.midi))].slice(0, 3), m => ctx.note(m)), avg = list.filter(a => a.correct).reduce((s, a) => s + a.ms, 0) / (ok || 1) / 1000;
     const t = ctx.coach.today(), next = t.done ? t.next : t.plan.find(x => !x.done) ?? t.next;
-    fill(body, h('div.task', h('div.d', { style: { 'font-size': '150px', 'letter-spacing': '-.06em', 'line-height': 0.85 } }, `${ok}/${list.length}`), h('p.big', { style: { 'max-width': '38ch' } }, slow.length ? `${slow.slice(0, 3).join(', ')} will come back soon.` : 'Every note at the first try.', ok ? ` You took about ${avg.toFixed(1)} seconds per note.` : ''), h('div.row.wrap', { style: { 'justify-content': 'center' } }, btn('Another round', () => { params = { ...params, focus: undefined }; begin(); }, { icon: 'restart', kind: 'gold' }), btn(`Next: ${ctx.tx(next.title)}`, () => ctx.open(next), { kind: 'soft', after: 'next' }))));
+    fill(body, h('div.task', h('div.d', { style: { 'font-size': '150px', 'letter-spacing': '-.06em', 'line-height': 0.85 } }, `${ok}/${list.length}`), h('p.big', { style: { 'max-width': '38ch' } }, slow.length ? `${cap(slow.join(', '))} will come back soon.` : 'Every note at the first try.', ok ? ` You took about ${avg.toFixed(1)} seconds per note.` : ''), h('div.row.wrap', { style: { 'justify-content': 'center' } }, btn('Another round', () => { params = { ...params, focus: undefined }; begin(); }, { icon: 'restart', kind: 'gold' }), btn(`Next: ${ctx.tx(next.title)}`, () => ctx.open(next), { kind: 'soft', after: 'next' }))));
   }
   begin();
 }
@@ -65,7 +66,7 @@ export function reading(ctx, el, scope, params) {
     tick(); run.interval(tick, 250); drill.start();
     function finish() {
       if (over) return; over = true;
-      const r = test.finish(); run.close(); fill(dock);
+      const r = test.finish(); run.close(); fill(dock); ctx.resting(true);
       const t = ctx.coach.today(), next = t.done ? t.next : t.plan.find(x => !x.done) ?? t.next;
       fill(body, h('div.task', r.level == null ? [h('h1.d1', 'Too few notes to measure'), h('p.big', 'Play at least eight notes and you’ll get your number.')] : [h('div.d.pop', { style: { 'font-size': '190px', 'letter-spacing': '-.07em', 'line-height': 0.85 } }, String(r.level)), h('p.big', { style: { 'font-weight': 700 } }, 'your reading level, out of 100'), h('p.big', r.change == null ? 'This is your starting point. The test comes back every two weeks.' : r.change > 0 ? `Up ${r.change} since the last test.` : r.change === 0 ? 'The same as last time. Steady.' : `${-r.change} below last time. Days differ; the trend is what counts.`)], h('div.row.wrap', { style: { 'justify-content': 'center' } }, btn('Again', () => ctx.go('reading', {}, { replace: true }), { icon: 'restart', kind: 'soft' }), btn(`Next: ${ctx.tx(next.title)}`, () => ctx.open(next), { after: 'next', kind: 'gold' }))));
     }
@@ -93,7 +94,7 @@ export function ear(ctx, el, scope, params) {
       ctx.audio.unlock(); session.touch(); if (playing) return; playing = true; ctx.listening.pause();
       seq.forEach(n => round === mine && mine.timeout(() => ctx.audio.playNote(n.midi, { velocity: 80, dur: n.dur * beat / 1000 }), 120 + n.start * beat));
       const end = Math.max(...seq.map(n => n.start + n.dur)) * beat + 350;
-      mine.timeout(() => { playing = false; if (kind !== 'higher-lower' && !answered) ctx.listening.resume(); }, end);
+      mine.timeout(() => { playing = false; if (kind !== 'higher-lower' && !answered) ctx.listening.resume({ auto: true }); }, end);
     };
     const result = ok => {
       answered = true; score.n++; if (ok) score.ok++;

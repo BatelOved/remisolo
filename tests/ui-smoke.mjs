@@ -125,6 +125,24 @@ if (!only || only === 'first') {
   await page.waitForTimeout(500); if (await page.evaluate(() => tracks_.some(t => t.readyState === 'live'))) bad('the microphone came back by itself');
   where.now = 'practice alone'; await go('sheet', { songId: 'fur-elise' }); await page.waitForTimeout(300); if (await page.evaluate(() => tracks_.some(t => t.readyState === 'live'))) bad('the microphone is on in Practice alone');
 }
+if (!only || only === 'round2') {
+  // Every line of the longest piece is on the page together with the next one.
+  where.now = 'two lines'; await page.evaluate(() => remisolo.set({ onboarded: true, listenWith: 'auto' })); await go('live', { songId: 'fur-elise', versionId: 'full', wait: false }); await page.waitForTimeout(300);
+  const lost = await page.evaluate(() => { const room = document.querySelector('.sheet').clientHeight, r = [...document.querySelectorAll('.sheet .sy')].map(g => g.getBoundingClientRect()); return r.slice(1).filter((x, i) => x.bottom - r[i].top > room).length; });
+  if (lost) bad(`${lost} lines hide the next one`);
+  // Turned on while paused: the microphone waits for the learner to go on.
+  where.now = 'turn on while paused'; const mic = () => page.evaluate(() => remisolo.input.status.micOn);
+  await page.click('.playbtn'); await page.waitForTimeout(700); await page.click('.pill button:has-text("Turn off")'); await page.click('.playbtn'); await page.click('.pill button:has-text("Turn on")'); await page.waitForTimeout(400);
+  if (await mic()) bad('the microphone opened while the song is paused');
+  await page.click('.playbtn'); await page.waitForTimeout(900); if (!await mic()) bad('the microphone did not come back with the song');
+  // A celebration waits for the song and comes with its result.
+  where.now = 'celebration'; await page.evaluate(() => { remisolo.cheerSoon.length = 0; remisolo.cheerSoon.push({ kind: 'day', title: 'x', streak: 2 }); }); await page.waitForTimeout(400);
+  if (await page.locator('.cheer').count()) bad('a celebration during a song');
+  await page.evaluate(() => remisolo.go('results', { songId: 'ode-to-joy', versionId: 'easy', result: { score: 100, pitch: 100, timing: 100, heard: 100, stars: 3, perNote: [], perBar: [], weakBars: [], facts: [] }, take: [], before: 62, whole: { tempoPct: 100 }, info: { mode: 'flow', hands: ['R'], tempoPct: 70, loop: { from: 1, to: 1 } } })); await page.waitForTimeout(400);
+  if (await page.evaluate(() => { const r = document.createRange(); r.selectNodeContents(document.querySelector('.scoreline')); return r.getBoundingClientRect().right > document.querySelector('.res .l').getBoundingClientRect().right - 10; })) bad('the scores leave their panel');
+  await page.waitForTimeout(900); if (!await page.locator('.cheer').count()) bad('no celebration on the result');
+  await quiet();
+}
 if (!only || only === 'blocked') {
   // A blocked microphone pauses the song and offers a way on that works.
   where.now = 'blocked microphone'; await page.evaluate(() => { remisolo.set({ onboarded: true, listenWith: 'auto' }); globalThis.gum_ = navigator.mediaDevices.getUserMedia; navigator.mediaDevices.getUserMedia = () => Promise.reject(new DOMException('no', 'NotAllowedError')); });

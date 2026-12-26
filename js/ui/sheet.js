@@ -30,7 +30,11 @@ export function screen(ctx, el, scope, params) {
   function layout() {
     const w = view.clientWidth, hh = view.clientHeight; if (!w) return;
     const sp = [8.5, 10, 11.5, 14][o.size];
-    eng = engrave(version, { width: Math.min(w - 56, 1400), sp, names: o.names ? ctx.names : 'none', fingers: o.fingers, hands: o.hands, margin: 1.6, gap: 2.8, label: `Sheet music of ${s.title}` });
+    const draw = sp => engrave(version, { width: Math.min(w - 56, 1400), sp, names: o.names ? ctx.names : 'none', fingers: o.fingers, hands: o.hands, margin: 1.6, gap: 2.8, label: `Sheet music of ${s.title}` });
+    eng = draw(sp);
+    // A page with a single line wastes half the screen. A little smaller, two lines fit on every page.
+    const pairs = e => e.systems.every((x, i) => { const n = e.systems[i + 1] ?? x; return n.y + n.height - x.y <= hh - 20; });
+    if (o.size < 3 && !pairs(eng)) for (let k = 0.97; k >= 0.8; k -= 0.03) { const e = draw(sp * k); if (pairs(e)) { eng = e; break; } }
     content.style.left = `${(w - eng.width) / 2}px`; content.style.width = `${eng.width}px`;
     fill(content, cursor, svg(eng.svg));
     pages = [];

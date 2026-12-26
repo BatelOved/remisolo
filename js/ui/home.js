@@ -9,14 +9,16 @@ let rescueAsked = null;
 
 export function screen(ctx, el, scope) {
   const { coach } = ctx;
-  let timer = 0;
+  let timer = 0, shown = '';
   const draw = () => {
-    const t = coach.today(), next = t.next ?? coach.next?.();
+    const t = coach.today(); shown = t.day; const next = t.next ?? coach.next?.();
     fill(el, h('div.home', hero(ctx, t, next), side(ctx, t)));
   };
   draw();
   scope.listen(coach, 'change', () => { clearTimeout(timer); timer = setTimeout(() => { if (!scope.closed) draw(); }, 60); });
   scope.on(document, 'visibilitychange', () => { if (!document.hidden) { draw(); rescue(ctx); } });
+  // At midnight a new day begins, also on a page that stays open.
+  scope.interval(() => { if (!document.hidden && coach.today().day !== shown) { draw(); rescue(ctx); } }, 15000);
   rescue(ctx);
 }
 
@@ -57,7 +59,7 @@ function side(ctx, t) {
       late ? h('div', { style: { 'margin-top': '8px' } }, link(late.canAfford ? `Save your ${late.streak ? `${late.streak}-day ` : ''}streak` : 'Start a new streak', () => rescue(ctx, true), 'flame')) : null,
       h('div.week', week.map(d => {
         const key = iso(d), x = days.get(key), today = key === iso(now), part = today ? Math.min(1, t.minutes / t.goal) : x ? Math.min(1, x.minutes / 15) : 0;
-        const face = x?.covered ? h('div.full.cov', icon('point', 18)) : part >= 1 ? h('div.full', icon('check', 20)) : ring(part, 38, today ? h('span', { style: { 'font-size': '13px' } }, String(t.minutes)) : '');
+        const face = x?.covered ? h('div.full.cov', icon('point', 18)) : part >= 1 ? h('div.full', icon('check', 20)) : ring(part, 38, today ? h('span', { style: { 'font-size': '14px' } }, String(t.minutes)) : '');
         return h('div.day', { class: today ? 'now' : '', role: 'img', 'aria-label': `${d.toLocaleDateString('en', { weekday: 'long' })}: ${x?.covered ? 'covered with points' : `${today ? t.minutes : x?.minutes ?? 0} minutes`}` }, face, d.toLocaleDateString('en', { weekday: 'short' }).slice(0, 2));
       }))),
     h('section', h('h2.d3', 'This week'), h('ul.col', { style: { gap: '14px', 'margin-top': '14px' } }, goals.map(g => h('li', h('div.row.between', { style: { 'align-items': 'baseline', 'margin-bottom': '6px' } }, h('span', { style: { 'font-weight': 600, 'line-height': 1.25 } }, ctx.tx(g.title)), h('span.num.mute', { style: { 'white-space': 'nowrap', 'font-size': '16px' } }, g.done ? h('span.row.g8', { style: { color: 'var(--ok)', 'font-weight': 700 } }, icon('check', 18), `+${g.bonus}`) : `${g.progress} of ${g.target}`)), bar(g.progress / g.target, `${g.progress} of ${g.target}`))))),

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { headline, factText, unsureText, direction, hoursText, freshTitle, bestRound, playedTempo, replayTimeline, looksWaited, barsWord } from '../js/ui/words.js';
+import { headline, factText, unsureText, direction, hoursText, freshTitle, bestRound, playedTempo, replayTimeline, looksWaited, barsWord, wholeSong, easier, barMark, tellApart, heardWrong, restored } from '../js/ui/words.js';
 import { checkReport, rowOk } from '../js/ui/pianocheck.js';
 import { engrave } from '../js/ui/engrave.js';
 import { parseVersion } from '../js/core/notation.js';
@@ -62,4 +62,36 @@ test('the 3 of a triplet stays clear of finger numbers', () => {
   const fingers = [...svg.matchAll(/<g class="fg">.*?translate\([\d.-]+ ([\d.-]+)\)/g)].slice(0, 3).map(m => +m[1]);
   const three = +/<path class="gl" transform="translate\([\d.-]+ ([\d.-]+)\) scale\(9\.2\)"/.exec(svg)[1];
   assert.equal(fingers.length, 3); assert.ok(three < Math.min(...fingers) - sp * 1.2, `${three} above ${fingers}`);
+});
+test('octave slips and steady lateness', () => {
+  const f = x => factText({ hand: 'R', count: 4, ...x }, o);
+  assert.equal(f({ type: 'octave', bars: [0, 0], expected: 60, played: 48, up: false }), 'Bar 1: you played it one octave lower. Move your hand up to the next Do.');
+  assert.equal(f({ type: 'octave', bars: [0, 1], expected: 60, played: 72, up: true }), 'Bars 1–2: you played it one octave higher. Move your hand down to the next Do.');
+  assert.match(f({ type: 'late', bars: [0, 15], whole: true }), /late through the whole song/);
+  assert.ok(wholeSong({ type: 'late', bars: [0, 15] }, 16)); assert.ok(!wholeSong({ type: 'late', bars: [0, 1] }, 16)); assert.ok(!wholeSong({ type: 'wrong', bars: [0, 15] }, 16));
+  assert.deepEqual([100, 85, 80, 60, 45].map(easier), [80, 80, 60, 45, null]);
+});
+test('one mark for a bar, the most serious one', () => {
+  const v = (...l) => barMark(l.map(verdict => ({ verdict })));
+  assert.equal(v('late', 'missed', 'wrong'), 'wrong'); assert.equal(v('late', 'missed'), 'missed'); assert.equal(v('correct', 'early'), 'early'); assert.equal(v('correct'), null);
+});
+test('notes with the same name are told apart', () => {
+  const name = m => ({ 57: 'La', 69: 'La', 81: 'La', 60: 'Do' })[m];
+  assert.deepEqual(tellApart([69, 60, 57], name), ['high La', 'Do', 'low La']); assert.deepEqual(tellApart([57, 69, 81], name), ['low La', 'middle La', 'high La']); assert.deepEqual(tellApart([60, 60], name), ['Do', 'Do']);
+  assert.equal(heardWrong(60, 48, () => 'Do'), 'I heard Do, but one octave too low'); assert.equal(heardWrong(60, 62, () => 'Re'), 'I heard Re');
+});
+test('a restored backup says what came back', () => {
+  assert.match(restored({ settings: 3 }), /settings are back/); assert.match(restored({}), /already here/); assert.equal(restored({ added: 1, settings: 2 }), 'Restored: 1 new entry, and your settings. Nothing is doubled.');
+});
+test('a clef change is drawn before its first note, and at the start of the next line', () => {
+  const v = parseVersion({ id: 't', title: 'T', time: [2, 4], key: 'C', tempo: 80, versions: { x: { L: 'C3q <treble> E4q | E5h | <bass> C3h | E3h' } } }, 'x'), sp = 10, e = engrave(v, { sp, width: 800 }), top = e.systems[0].top;
+  const y = id => (e.notes.get(id).y - top) / sp;
+  assert.deepEqual([...e.svg.matchAll(/data-clef="(\w+)"/g)].map(m => m[1]), ['treble', 'bass']);
+  assert.equal(y('L1.0'), 4); assert.equal(y('L2.0'), 0.5); assert.equal(y('L0.0'), y('L3.0'));
+  assert.equal(e.notes.get('L1.0').clef, 'treble');
+  const small = engrave(v, { sp, width: 170 }); assert.ok(small.systems.length > 2); assert.equal([...small.svg.matchAll(/data-clef/g)].length, 2);
+});
+test('Für Elise shows its four clef changes', async () => {
+  const { songs } = await import('../js/music/index.js'), v = parseVersion(songs.find(s => s.id === 'fur-elise'), 'full');
+  assert.equal([...engrave(v, { width: 1162, sp: 9 }).svg.matchAll(/data-clef/g)].length, 4);
 });

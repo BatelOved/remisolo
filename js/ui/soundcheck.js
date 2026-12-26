@@ -3,6 +3,7 @@ import { h, fill, createScope } from './dom.js';
 import { icon } from './icons.js';
 import { btn, dialog } from './widgets.js';
 import { PROBLEM } from './listen.js';
+import { heardWrong } from './words.js';
 
 const WHERE = { 60: 'It is in the middle of the piano, left of a group of two black keys.', 67: 'Four white keys further to the right.', 52: 'Now to the left: the second white key right of the lower {C3}.', 72: 'And now the next {C5}, to the right of the middle.' };
 /** Runs the check inside `box`. Resolves with { ok: true, ...result }, { ok: false, problem } or null when it was stopped. */
@@ -10,19 +11,20 @@ export async function runCheck(ctx, box, scope) {
   const bar = h('i', { style: { transform: 'scaleX(.05)' } }), title = h('h2.d2', 'One moment'), text = h('p.big', { style: { 'min-height': '3em' } }, 'The iPad may ask for permission to use the microphone. Choose Allow.');
   fill(box, h('div.row', { style: { gap: '18px' } }, h('div', { style: { width: '64px', height: '76px', background: 'var(--gold)', color: '#16161A', 'border-radius': '4px 4px 14px 14px', 'border-top': '7px solid #16161A', display: 'grid', 'place-items': 'center', flex: 'none' } }, icon('mic', 30)), title), text, h('div.bar', { style: { height: '14px' } }, bar));
   const say = (t, x, p) => { title.textContent = t; text.textContent = x; bar.style.transform = `scaleX(${p})`; };
+  let left = document.hidden; scope.on(document, 'visibilitychange', () => { if (document.hidden) left = true; });
   const onStep = x => {
     if (scope.closed) return;
     if (x.kind === 'quiet') say('Listening to the room', 'Stay quiet for a moment.', 0.1);
     if (x.kind === 'delay') say('Five small ticks', 'The iPad plays them and listens to itself. If you hear nothing, turn the volume up.', 0.25);
     if (x.kind === 'key') say(`Play ${ctx.note(x.midi)}`, `${ctx.tx(WHERE[x.midi] ?? '')} Press it once and hold it.`, 0.4 + 0.6 * x.index / x.count);
-    if (x.kind === 'heard') { title.textContent = x.ok ? 'Got it' : x.heard ? `I heard ${ctx.note(x.heard)}` : 'I heard nothing'; text.textContent = x.ok ? 'Thank you.' : 'No problem, on to the next one.'; }
+    if (x.kind === 'heard') { title.textContent = x.ok ? 'Got it' : x.heard ? heardWrong(x.midi, x.heard, m => ctx.note(m)) : 'I heard nothing'; text.textContent = x.ok ? 'Thank you.' : 'No problem, on to the next one.'; }
   };
   try {
     ctx.audio.unlock();
     const r = await ctx.input.calibrate(onStep);
     if (scope.closed) return null;
     const st = ctx.input.status ?? {};
-    if (!r || r.ok === false) return { ok: false, problem: st.problem ?? null };
+    if (!r || r.ok === false) return { ok: false, problem: left ? 'left' : st.problem ?? null };
     const patch = { checkedAt: Date.now() };
     if (Number.isFinite(r.offsetMs)) patch.micOffsetMs = Math.max(-200, Math.min(500, Math.round(r.offsetMs)));
     if (Number.isFinite(r.tuningCents)) patch.tuningCents = Math.max(-100, Math.min(100, Math.round(r.tuningCents)));
@@ -32,7 +34,7 @@ export async function runCheck(ctx, box, scope) {
   } catch (e) {
     if (scope.closed) return null;
     // Read the reason now: closing the microphone clears it.
-    return { ok: false, problem: ctx.input.status?.problem ?? (PROBLEM[e?.code] ? e.code : null) };
+    return { ok: false, problem: left ? 'left' : ctx.input.status?.problem ?? (PROBLEM[e?.code] ? e.code : null) };
   }
 }
 export const soundCheck = ctx => dialog((close, scope) => {

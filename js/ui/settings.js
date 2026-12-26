@@ -4,6 +4,10 @@ import { icon } from './icons.js';
 import { btn, dialog, segmented, setrow, stepper, toggle, link } from './widgets.js';
 import { soundCheck } from './soundcheck.js';
 import { PROBLEM, problemOf } from './listen.js';
+import { restored } from './words.js';
+
+/** A day in words, or nothing when the stored value is no day that has been. */
+const dated = at => { const d = new Date(at ?? NaN); return Number.isFinite(at) && at > 1.5e12 && at < Date.now() + 864e5 && !isNaN(d) ? d.toLocaleDateString('en', { day: 'numeric', month: 'long' }) : ''; };
 
 export function screen(ctx, el, scope, params) {
   const s = () => ctx.settings, body = h('div');
@@ -24,9 +28,10 @@ export function screen(ctx, el, scope, params) {
     listening: () => {
       const st = ctx.input.status ?? {}, cable = st.source === 'cable';
       return [
+        h('h2.d2', { style: { 'margin-bottom': '10px' } }, 'How Remisolo hears you'),
         setrow('Cable', cable ? `Connected${st.device ? `: ${st.device}` : ''}. The microphone stays off.` : 'Not connected. The cable is the most exact way to listen and always goes first.', cable ? h('span.pill.cable', icon('cable', 20), 'Connected') : btn('Connect', async () => { await ctx.connectCable(); if (!scope.closed) draw(); }, { icon: 'cable', kind: 'soft sm' })),
         setrow('Without a cable', 'Who listens when no cable is connected', segmented([['auto', 'Microphone', 'mic'], ['screen', 'Screen keys only', 'practice']], s().listenWith === 'screen' ? 'screen' : 'auto', v => { ctx.set({ listenWith: v }); draw(); }, { label: 'Without a cable' })),
-        s().listenWith === 'screen' || cable ? null : setrow('Sound check', s().checkedAt ? `Last done ${new Date(s().checkedAt).toLocaleDateString('en', { day: 'numeric', month: 'long' })}. Repeat it when the iPad stands somewhere else.` : 'Teaches Remisolo how your piano sounds in this room. Takes half a minute.', btn('Start', () => soundCheck(ctx).then(() => { if (!scope.closed) draw(); }), { icon: 'mic', kind: 'soft sm' })),
+        s().listenWith === 'screen' || cable ? null : setrow('Sound check', dated(s().checkedAt) ? `Last done ${dated(s().checkedAt)}. Repeat it when the iPad stands somewhere else.` : 'Teaches Remisolo how your piano sounds in this room. Takes half a minute.', btn('Start', () => soundCheck(ctx).then(() => { if (!scope.closed) draw(); }), { icon: 'mic', kind: 'soft sm' })),
         setrow('Check my piano', 'One minute: nine things to play, and a plain answer about what arrives', btn('Start', () => ctx.go('check'), { icon: 'practice', kind: 'soft sm' })),
         st.problem ? h('div.note-msg.bad', icon('info'), h('div.grow', h('b', PROBLEM[st.problem]?.title ?? 'Something is wrong'), h('p', problemOf(st.problem).text)), btn('Try again', () => st.problem === 'no-answer' ? ctx.connectCable().then(() => { if (!scope.closed) draw(); }) : soundCheck(ctx), { kind: 'gold sm' })) : null,
         setrow('Timing correction', 'If right notes are always marked early or late with the microphone', stepper(Math.round((s().micOffsetMs ?? 35) / 10) * 10, { min: -100, max: 300, step: 10, format: v => `${v} ms`, label: 'timing correction', onchange: v => ctx.set({ micOffsetMs: v }) }))
@@ -68,13 +73,13 @@ export function screen(ctx, el, scope, params) {
     const share = async () => { const { file } = make(); try { await navigator.share({ files: [file] }); done('Backup shared.'); } catch (e) { if (e.name !== 'AbortError') ctx.toast('Sharing didn’t work here. Try “Copy as text”.'); } };
     const download = () => { const { file, name } = make(), url = URL.createObjectURL(file), a = h('a', { href: url, download: name, style: { display: 'none' } }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 30000); done('Look for the file under Downloads. If nothing arrived, use “Copy as text”.'); };
     const copy = async () => { const { json } = make(); try { await navigator.clipboard.writeText(json); done('Copied. Paste it into a note and keep it there.'); } catch { showText(json); } };
-    const bring = async text => { try { const r = await ctx.coach.importBackup(text); ctx.toast(r.added || r.updated || r.recordings ? `Restored. ${r.added} new entries, nothing doubled.` : 'Everything in this backup was already here.', 5000); draw(); } catch (e) { ctx.toast(e.message || 'This backup could not be read.', 6000); } };
+    const bring = async text => { try { const r = await ctx.coach.importBackup(text); ctx.toast(restored(r), 5000); draw(); } catch (e) { ctx.toast(e.message || 'This backup could not be read.', 6000); } };
     const file = h('input', { type: 'file', accept: '.json,application/json,text/plain', class: 'sr', 'aria-label': 'Choose a backup file', tabindex: '-1', onchange: async () => { const f = file.files[0]; if (f) await bring(await f.text()); file.value = ''; } });
     const probe = new File(['{}'], 'x.json', { type: 'application/json' }); let canShare = false; try { canShare = !!navigator.canShare?.({ files: [probe] }); } catch { /* no */ }
     const problem = ctx.coach.storageProblem;
     return [
       problem ? h('div.note-msg.bad', { style: { 'margin-bottom': '20px' } }, icon('info'), h('p', problem.text)) : null,
-      h('h2.d2', 'Keep a copy'), h('p', { style: { margin: '10px 0 18px', 'max-width': '56ch' } }, 'Your progress lives only in this browser. If the browser app is deleted, it is gone. A backup every few weeks keeps it safe.', s().backupAt ? h('b', ` Last backup: ${new Date(s().backupAt).toLocaleDateString('en', { day: 'numeric', month: 'long' })}.`) : ''),
+      h('h2.d2', 'Keep a copy'), h('p', { style: { margin: '10px 0 18px', 'max-width': '56ch' } }, 'Your progress lives only in this browser. If the browser app is deleted, it is gone. A backup every few weeks keeps it safe.', dated(s().backupAt) ? h('b', ` Last backup: ${dated(s().backupAt)}.`) : ''),
       h('div.row.wrap', canShare ? btn('Save or share', share, { icon: 'share', kind: 'gold' }) : null, btn('Download file', download, { icon: 'download', kind: canShare ? 'soft' : 'gold' }), btn('Copy as text', copy, { icon: 'copy', kind: 'soft' })),
       h('h2.d2', { style: { 'margin-top': '44px' } }, 'Bring it back'), h('p', { style: { margin: '10px 0 18px', 'max-width': '56ch' } }, 'Adds what is missing here. Nothing is deleted and nothing is counted twice.'),
       h('div.row.wrap', btn('Choose a file', () => file.click(), { icon: 'upload', kind: 'soft' }), btn('Paste text', paste, { icon: 'edit', kind: 'soft' }), file)

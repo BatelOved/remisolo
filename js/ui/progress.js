@@ -14,7 +14,7 @@ const hours = m => [hoursText(m), 'at the keys'];
 const badgeIcon = b => { const t = `${b.id} ${b.title}`.toLowerCase(); return /streak|row|week|month|days|year/.test(t) ? 'flame' : /hour|min|session/.test(t) ? 'metronome' : /read/.test(t) ? 'book' : /note/.test(t) ? 'staff' : /lesson|path|unit/.test(t) ? 'path' : /hand/.test(t) ? 'hands' : /star/.test(t) ? 'star' : /song|repertoire/.test(t) ? 'songs' : 'star'; };
 /** A line for one measure from 0 to 100. Tap a point to read it. */
 export function lineChart(points, { width = 560, height = 220, name = 'Score' } = {}) {
-  const l = 34, r = 46, t = 18, b = 30, n = points.length, X = i => n === 1 ? (l + width - r) / 2 : l + i * (width - l - r) / (n - 1), Y = v => t + (100 - v) * (height - t - b) / 100;
+  const l = 40, r = 46, t = 18, b = 30, n = points.length, X = i => n === 1 ? (l + width - r) / 2 : l + i * (width - l - r) / (n - 1), Y = v => t + (100 - v) * (height - t - b) / 100;
   const d = points.map((p, i) => `${i ? 'L' : 'M'}${X(i).toFixed(1)} ${Y(p.v).toFixed(1)}`).join('');
   const el = svg(`<svg class="chart" viewBox="0 0 ${width} ${height}" role="img" aria-label="${name}: ${points.map(p => `${day(p.date)} ${p.v}`).join(', ')}">
     ${[0, 50, 100].map(v => `<path class="gr" d="M${l} ${Y(v)}H${width - r}"/><text x="${l - 8}" y="${Y(v) + 4}" text-anchor="end">${v}</text>`).join('')}
@@ -25,6 +25,8 @@ export function lineChart(points, { width = 560, height = 220, name = 'Score' } 
   const tip = el.querySelector('.tip'), show = i => { const p = points[i], x = Math.max(l + 30, Math.min(width - r - 10, X(i))); el.querySelectorAll('.pt').forEach((c, j) => c.setAttribute('r', j === i ? 8 : n > 24 ? 3 : 5.5)); tip.innerHTML = `<text class="lb" text-anchor="middle" x="${x}" y="${Math.max(14, Y(p.v) - 13)}">${p.v}</text>${i && i < n - 1 ? `<text text-anchor="middle" x="${x}" y="${height - 6}">${day(p.date)}</text>` : ''}`; };
   show(n - 1);
   const at = e => { const q = el.getBoundingClientRect(), x = (e.clientX - q.left) * width / q.width; show(n === 1 ? 0 : Math.max(0, Math.min(n - 1, Math.round((x - l) / (width - l - r) * (n - 1))))); };
+  // The text keeps its size when the chart is drawn smaller than its own units.
+  new ResizeObserver(() => { if (el.clientWidth) el.style.setProperty('--k', Math.max(0.8, width / el.clientWidth).toFixed(3)); }).observe(el);
   el.addEventListener('pointerdown', at); el.addEventListener('pointermove', at);
   return el;
 }
@@ -71,7 +73,7 @@ export function screen(ctx, el, scope, params) {
         if (v != null) { met.push(m); k.append(h('div.lv', { style: { transform: `scaleY(${Math.max(0.06, v)})` } })); }
         k.addEventListener('click', () => { say.textContent = v == null ? `${ctx.note(m, false)}: you haven’t met this note in the ${clef} clef yet.` : `${ctx.note(m)} in the ${clef} clef: ${v >= 0.85 ? 'you know this one' : v >= 0.6 ? 'nearly there' : v >= 0.3 ? 'getting to know it' : 'just met'}.`; });
       }
-      fill(box, piano.el); say.textContent = met.length ? 'The higher the gold, the better you know the note. Tap a key to read more.' : `No notes in the ${clef} clef yet. They fill with gold as you learn them.`;
+      fill(box, piano.el); say.textContent = met.length ? `${plural(met.length, 'note')} met. The higher the gold, the better you know the note. Tap a key to read more.` : `No notes in the ${clef} clef yet. They fill with gold as you learn them.`;
     };
     paint();
     return [h('section.sect', h('div.row.between', { style: { 'margin-bottom': '16px' } }, h('h2.d3', 'The notes you can read'), segmented([['treble', 'Treble clef'], ['bass', 'Bass clef']], clef, v => { clef = v; paint(); }, { label: 'Clef' })), box, say),

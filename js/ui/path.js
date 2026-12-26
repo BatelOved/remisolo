@@ -47,7 +47,7 @@ export function lesson(ctx, el, scope, params) {
     step?.close(); step = scope.child(); at = n; ctx.audio.stopAll();
     [...prog.children].forEach((x, i) => { x.className = i < n ? 'done' : i === n ? 'now' : ''; });
     prog.setAttribute('aria-valuenow', String(n)); act.querySelector('[aria-label="Previous step"]').disabled = n === 0;
-    fill(dock); pill.hidden = true; touch();
+    fill(dock); pill.hidden = true; touch(); ctx.resting(false);
     if (n >= l.steps.length) return finish();
     const s = l.steps[n];
     (STEP[s.type] ?? STEP.tip)(s);
@@ -77,7 +77,7 @@ export function lesson(ctx, el, scope, params) {
         version, sp: 13.5, maxWidth: Math.min(1100, 190 + version.bars * 270), engrave: { fill: true }, onTouch: touch, opts: { mode: 'wait', names: 'on', fingers: true, piano: true }, onState: draw,
         onWrong: m => { if (stage.opts.mode === 'wait') { say.className = 'reply bad'; fill(say, icon('cross', 20), `That was ${ctx.note(m)}.`); } }, onProblem: problem => ctx.listening.help({ problem, resume: () => stage.resume() }),
         onVerdict: (v, _, m) => { const near = v.verdict === 'early' || v.verdict === 'late', off = stage.opts.mode === 'flow' && (v.verdict === 'wrong' || v.verdict === 'extra'); say.className = `reply ${near ? 'near' : off ? 'bad' : ''}`; if (near) fill(say, icon(v.verdict, 24), `A little ${v.verdict}.`); else if (off) fill(say, icon('cross', 20), `That was ${ctx.note(m ?? v.midi)}.`); else if (v.verdict === 'correct') fill(say); },
-        onEnd: r => { tried++; for (const x of r.perNote) if (!['unsure', 'unplayed'].includes(x.verdict)) items.push({ midi: x.midi, clef: x.hand === 'L' ? 'bass' : 'treble', correct: ['correct', 'early', 'late'].includes(x.verdict), ms: 0 }); say.className = `reply ${r.score >= 70 ? 'ok' : ''}`; fill(say, r.score >= 70 ? icon('check', 22) : null, stage.opts.mode === 'wait' ? (r.score >= 90 ? 'Every note right. Now in time?' : 'You got through it. Once more, or move on?') : r.score >= 85 ? 'Notes and rhythm, both there.' : r.score >= 60 ? 'Nearly there. Once more?' : 'Let it wait for you once more, then try again.'); if (stage.opts.mode === 'wait' && r.score >= 90) { stage.set({ mode: 'flow' }); mode.set('flow'); } draw(); }
+        onEnd: r => { tried++; for (const x of r.perNote) if (!['unsure', 'unplayed'].includes(x.verdict)) items.push({ midi: x.midi, clef: stage.engraving?.notes.get(x.noteId)?.clef ?? (x.hand === 'L' ? 'bass' : 'treble'), correct: ['correct', 'early', 'late'].includes(x.verdict), ms: 0 }); say.className = `reply ${r.score >= 70 ? 'ok' : ''}`; fill(say, r.score >= 70 ? icon('check', 22) : null, stage.opts.mode === 'wait' ? (r.score >= 90 ? 'Every note right. Now in time?' : 'You got through it. Once more, or move on?') : r.score >= 85 ? 'Notes and rhythm, both there.' : r.score >= 60 ? 'Nearly there. Once more?' : 'Let it wait for you once more, then try again.'); if (stage.opts.mode === 'wait' && r.score >= 90) { stage.set({ mode: 'flow' }); mode.set('flow'); } draw(); }
       });
       const mode = segmented([['wait', 'Wait for me'], ['flow', 'In time']], 'wait', v => { stage.set({ mode: v }); fill(say); draw(); }, { label: 'How it moves' });
       function draw(st = stage?.state ?? 'idle') {
@@ -110,6 +110,7 @@ export function lesson(ctx, el, scope, params) {
   let recorded = false;
   function finish() {
     if (!recorded) { recorded = true; try { ctx.coach.record({ type: 'lesson', lessonId: l.id, completed: true, items, planId: params.planId }); } catch (e) { console.error(e); } }
+    ctx.resting(true);
     const t = ctx.coach.today(), next = t.done ? t.next : t.plan.find(x => !x.done) ?? t.next;
     fill(body, h('div.task.h-gold', { style: { gap: '20px' } }, h('div.pop', icon('check', 92)), h('h1.d0', 'Lesson done'), h('p.big', { style: { 'max-width': '34ch' } }, ctx.tx(l.done ?? l.goal ?? l.title)), h('div.row.wrap', { style: { 'justify-content': 'center', 'margin-top': '12px' } }, btn(ctx.tx(next.title), () => ctx.open(next), { after: 'next', kind: 'ink' }), btn('Back to the path', () => ctx.go('path'), { kind: 'line' })), h('p', { style: { 'font-weight': 600 } }, t.done ? 'Today’s minutes are complete.' : `${t.minutes} of ${t.goal} minutes today`)));
   }

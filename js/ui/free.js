@@ -60,7 +60,7 @@ export function screen(ctx, el, scope, params) {
       const t = performance.now() - t0;
       while (i < r.notes.length && r.notes[i].time <= t) { const n = r.notes[i++]; ctx.audio.playNote(n.midi, { velocity: n.velocity, dur: n.dur / 1000 }); piano.set(n.midi, 'play'); const v = { midi: n.midi, on: performance.now(), off: 0 }; notes.push(v); offs.push({ n: v, at: n.time + n.dur }); }
       for (const o of [...offs]) if (o.at <= t) { o.n.off = performance.now(); piano.set(o.n.midi, null); offs.splice(offs.indexOf(o), 1); }
-      if (i >= r.notes.length && !offs.length) { stopPlay(); ctx.listening.resume(); draw(); }
+      if (i >= r.notes.length && !offs.length) { stopPlay(); ctx.listening.resume({ auto: true }); draw(); }
     });
     sc.interval(() => session.touch(), 10000);
     draw();

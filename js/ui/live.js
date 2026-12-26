@@ -14,7 +14,9 @@ export function screen(ctx, el, scope, params) {
   const version = parseVersion(piece, versionId), both = version.hands.length > 1, saved = ctx.settings.live ?? {};
   const session = ctx.coach.activity.start(warm ? 'warmup' : 'song', { planId: params.planId, ...(warm ? { warmupId: piece.id } : { songId: piece.id }) });
   scope.defer(() => session.end());
-  const known = Math.max(0, ...(ctx.coach.progress().scores[piece.id] ?? []).map(s => s.stars));
+  // Note names go away by themselves only when this version went really well several times, and never while a part is being repeated.
+  const known = (ctx.coach.progress().scores[piece.id] ?? []).filter(s => s.versionId === versionId && s.score >= 90).length >= 3;
+  const autoNames = loop => piece.level > 2 || known && !loop ? 'none' : 'on';
   const passes = [];   // rounds of a loop that were heard: { score, tempoPct, result }
 
   const stage = createStage(ctx, scope, {
@@ -22,7 +24,7 @@ export function screen(ctx, el, scope, params) {
     opts: {
       mode: params.wait != null ? (params.wait ? 'wait' : 'flow') : saved.mode ?? 'flow', tempoPct: params.tempoPct ?? 100, hands: params.hands?.filter?.(x => version.hands.includes(x)) ?? version.hands,
       band: warm ? false : saved.band ?? false, click: params.click ?? saved.click ?? false, otherHand: saved.otherHand ?? true, countIn: 1,
-      names: saved.names ?? (known >= 2 ? 'none' : piece.level <= 2 ? 'on' : 'none'), fingers: saved.fingers ?? true, falling: saved.falling ?? false, piano: saved.piano ?? true,
+      names: saved.names ?? autoNames(params.loop), fingers: saved.fingers ?? true, falling: saved.falling ?? false, piano: saved.piano ?? true,
       loop: params.loop ? { from: Math.max(0, params.loop.from), to: Math.min(version.bars - 1, params.loop.to) } : null, speedUp: !!params.loop && (saved.speedUp ?? true)
     },
     onTouch: () => session.touch(),
@@ -55,16 +57,20 @@ export function screen(ctx, el, scope, params) {
       return ctx.coach.record({ type: warm ? 'warmup' : 'song', ...(warm ? { warmupId: piece.id } : { songId: piece.id }), versionId, mode: 'live', hands: info.hands, tempoPct: info.tempoPct, result, loop: info.loop ?? undefined, partial: partial || undefined, source: ctx.input.status?.source, planId: partial || info.loop ? params.planId : counted(), ...(take.length && !partial && !warm ? { take: { notes: take, tempoPct: info.tempoPct, mode: info.mode } } : {}) });
     } catch (e) { console.error(e); return null; }
   }
-  const setOpt = patch => { stage.set(patch); const keep = {}; for (const k of ['mode', 'band', 'click', 'otherHand', 'names', 'fingers', 'falling', 'piano', 'speedUp']) if (k in patch) keep[k] = patch[k]; if (Object.keys(keep).length) ctx.set({ live: { ...(ctx.settings.live ?? {}), ...keep } }); refresh(); };
+  const setOpt = patch => {
+    if (patch.loop && ctx.settings.live?.names == null && opts.names !== autoNames(true)) { stage.set({ ...patch, names: autoNames(true) }); names.remove(); }
+    else stage.set(patch);
+    const keep = {}; for (const k of ['mode', 'band', 'click', 'otherHand', 'names', 'fingers', 'falling', 'piano', 'speedUp']) if (k in patch) keep[k] = patch[k]; if (Object.keys(keep).length) ctx.set({ live: { ...(ctx.settings.live ?? {}), ...keep } }); refresh();
+  };
 
   // ---------- top ----------
   // Messages live in the top bar, so they never cover the music.
   const msg = h('div.livemsg', { role: 'status', hidden: true });
   // Songs the learner knows start without note names. Say so, or it looks as if something is missing.
-  const names = h('div.livemsg', { hidden: true }, h('span', 'Note names are hidden'), h('button', { type: 'button', onclick: () => { setOpt({ names: 'on' }); names.remove(); } }, 'Show names'));
-  const namesGone = saved.names == null && known >= 2 && piece.level <= 2;
+  const names = h('div.livemsg', { hidden: true }, h('span', 'Note names are hidden.'), h('button', { type: 'button', onclick: () => { setOpt({ names: 'on' }); names.remove(); } }, 'Show names'));
+  const namesGone = saved.names == null && known && piece.level <= 2 && !params.loop;
   const title = h('div', { style: { 'min-width': '90px', flex: '0 1 auto' } }, h('h1.d', ctx.tx(piece.title)), h('div.sub'));
-  const top = h('header.top', ib('close', 'Leave', () => leave(), { kind: '' }), title, h('div.said', msg, namesGone ? names : null), ctx.listening.pill(), ib('settings', 'Options', () => openDrawer()));
+  const top = h('header.top', ib('close', 'Leave', () => leave(), { kind: '' }), title, h('div.said', namesGone ? names : null, msg), ctx.listening.pill(), ib('settings', 'Options', () => openDrawer()));
   const leave = () => { if (params.lesson) ctx.back('path'); else ctx.back('songs'); };
   // ---------- transport ----------
   const dock = h('div.transport'), runEl = h('span.verdict', { 'aria-hidden': 'true' });
@@ -72,7 +78,7 @@ export function screen(ctx, el, scope, params) {
   function verdict(v, streak, midi) {
     const show = (cls, ic, text) => { runEl.className = `verdict ${cls}`; fill(runEl, ic ? icon(ic, 24) : null, h('span', text)); };
     const n = v.noteId ? version.notes.find(x => x.id === v.noteId) : null, name = n ? ctx.note(n.name ?? n.midi) : '';
-    if (v.verdict === 'correct') { if (opts.mode === 'wait') msg.hidden = true; show('ok', 'check', streak >= 5 ? `${streak} in a row` : name); }
+    if (v.verdict === 'correct') { if (opts.mode === 'wait') hush(); show('ok', 'check', streak >= 5 ? `${streak} in a row` : name); }
     else if (v.verdict === 'early' || v.verdict === 'late') show('near', v.verdict, `${name}, a little ${v.verdict}`);
     else if (v.verdict === 'wrong' || v.verdict === 'extra') { const got = midi ?? v.midi; show('bad', 'cross', opts.mode === 'wait' || !n ? `That was ${ctx.note(got)}` : got % 12 === n.midi % 12 ? `${name}, but too ${got > n.midi ? 'high' : 'low'}` : `${ctx.note(got)}, not ${name}`); }
     else if (v.verdict === 'missed' && !runEl.classList.contains('bad')) show('bad', 'ring', `${name} was missing`);
@@ -109,21 +115,22 @@ export function screen(ctx, el, scope, params) {
   scope.interval(() => { if (stage.state === 'playing') ctx.remember(place()); }, 1500);
 
   let msgTimer = null;
-  function say(text, ms = 2600) { msg.textContent = text; msg.hidden = false; names.hidden = true; msgTimer?.(); msgTimer = scope.timeout(() => { msg.hidden = true; }, ms); }
+  function say(text, ms = 2600) { msg.textContent = text; msg.hidden = false; names.classList.add('short'); msgTimer?.(); msgTimer = scope.timeout(hush, ms); }
+  const hush = () => { msg.hidden = true; names.classList.remove('short'); };
 
   // ---------- loop picking ----------
   let picking = false, first = null;
   function pickLoop() {
     if (opts.loop && !picking) { setOpt({ loop: null, speedUp: false }); return; }
     picking = !picking; first = null; stageBox.classList.toggle('picking', picking);
-    if (picking) say('Tap the first bar, then the last bar.', 60000); else msg.hidden = true;
+    if (picking) say('Tap the first bar, then the last bar.', 60000); else hush();
   }
   function addBarTargets(eng, content) {
     for (const s of eng.systems) for (const b of s.bars) content.append(h('button.barhit', { type: 'button', tabindex: '-1', 'aria-label': `Bar ${num(b.bar) || 'zero, the start'}`, 'data-bar': String(b.bar), style: { left: `${b.x0}px`, width: `${b.x1 - b.x0}px`, top: `${s.top - 18}px`, height: `${s.bottom - s.top + 36}px` }, onclick: () => tapBar(b.bar) }));
   }
   function tapBar(b) {
     if (!picking) { if (stage.state === 'idle') say('To repeat a part, tap Loop and choose the bars.'); return; }
-    if (first == null) { first = b; stageBox.querySelectorAll('.barhit').forEach(x => { x.style.background = Number(x.dataset.bar) === b ? 'rgba(255,194,26,.4)' : ''; }); say('Now tap the last bar. Tap the same bar again to repeat just that one.', 60000); return; }
+    if (first == null) { first = b; stageBox.querySelectorAll('.barhit').forEach(x => { x.style.background = Number(x.dataset.bar) === b ? 'rgba(255,194,26,.4)' : ''; }); say('Now tap the last bar, or the same one again.', 60000); return; }
     const loop = { from: Math.min(first, b), to: Math.max(first, b) };
     picking = false; first = null; stageBox.classList.remove('picking'); setOpt({ loop }); say(`Looping ${loopText()}. Press Play.`, 2500);
   }

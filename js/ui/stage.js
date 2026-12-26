@@ -26,8 +26,9 @@ export function createStage(ctx, scope, cfg) {
   const opts = { mode: 'flow', tempoPct: 100, band: false, click: false, otherHand: false, countIn: 1, loop: null, speedUp: false, names: 'none', fingers: true, falling: false, piano: true, hands: version.hands, ...cfg.opts };
   let state = 'idle';           // idle | counting | playing | paused | demo | done
   let run = null, player = null, judge = null, eng = null, piano = null, take = [], pos = startPos(), shown = pos;
-  let speeds = [], streak = 0, lastSystem = -1, laneEl = null, laneScale = 0, resumeCancel = null;
+  let speeds = [], streak = 0, lastSystem = -1, laneEl = null, laneScale = 0, resumeCancel = null, resuming = 0;
   const painted = new Map(), held = new Map();
+  let kept = null;              // the marks of a finished run, shown all at once
 
   const sheet = h('div.sheet', { style: { overflow: 'auto', height: '100%' } });
   const pianoBox = h('div.keysbox');
@@ -58,10 +59,15 @@ export function createStage(ctx, scope, cfg) {
     const w = Math.max(320, box.width || 1100), sp = cfg.sp ?? (w < 900 ? 9.5 : version.hands.length > 1 ? 11 : 12.5);
     const falling = opts.falling;
     wrap.style.gridTemplateRows = falling ? 'auto minmax(0,1fr)' : 'minmax(0,1fr)';
-    const draw = sp => engrave(version, { width: Math.min(w - 32, cfg.maxWidth ?? 1500), sp, names: opts.names === 'none' ? 'none' : ctx.names, fingers: opts.fingers, marks: true, single: falling, stretch: 1.25, margin: 1.4, ...cfg.engrave });
+    const draw = (sp, close) => engrave(version, { ...close, width: Math.min(w - 32, cfg.maxWidth ?? 1500), sp, names: opts.names === 'none' ? 'none' : ctx.names, fingers: opts.fingers, marks: true, single: falling, stretch: 1.25, margin: 1.4, ...cfg.engrave });
     eng = draw(falling ? sp * 0.84 : sp);
     // Two whole lines should fit, so the next line can be read ahead. The music gets a little smaller for it, never tiny.
-    if (!falling && box.height > 0 && !fits(eng, box.height)) for (let s = sp - 0.4; s >= 8.6; s -= 0.4) { const e = draw(s); if (fits(e, box.height)) { eng = e; break; } }
+    if (!falling && box.height > 0 && !fits(eng, box.height)) {
+      const large = eng; let ok = false;
+      for (const [from, to, close] of [[sp - 0.4, 8.4, { gap: 2.2 }], [sp - 0.4, 7.2, { gap: 1.4, compact: true }]]) for (let s = from; !ok && s >= to; s -= 0.4) { eng = draw(s, close); ok = fits(eng, box.height); }
+      // No room for two at any readable size: one large line, and the top of the next one below it.
+      if (!ok) { eng = large; for (let s = sp; s >= 8 && eng.systems.some(x => x.height > box.height - 40); s -= 0.4) eng = draw(s, { gap: 2.2 }); }
+    }
     content.style.width = `${eng.width}px`; content.style.height = `${eng.height}px`;
     content.style.marginTop = falling ? '0' : `${Math.max(0, (box.height - eng.height) / 2 * (eng.height < box.height * 0.8 ? 0.8 : 0))}px`;
     fill(content, cursor, svg(eng.svg));
@@ -77,7 +83,8 @@ export function createStage(ctx, scope, cfg) {
     place(shown, true); hinted = ''; showNext();   // the new keyboard starts dark
     cfg.onLayout?.(eng, content);
   }
-  const fits = (e, room) => { const s = e.systems[1] ?? e.systems[0]; return s.y + s.height <= room - 2; };
+  /** Every line together with the one after it, not only the first two. */
+  const fits = (e, room) => e.systems.every((s, i) => { const n = e.systems[i + 1] ?? s; return n.y + n.height - s.y <= room - 2; });
   function shadeLoop() {
     for (const s of eng.systems) {
       const inside = s.bars.filter(b => b.bar >= opts.loop.from && b.bar <= opts.loop.to);
@@ -124,7 +131,7 @@ export function createStage(ctx, scope, cfg) {
         // The page stays still as long as this line and the next one are in sight.
         const top = !jump && s.y + off >= now - 1 && ahead.y + ahead.height + off <= now + room ? now : Math.max(0, Math.min(end, s.y + off - Math.min(spare / 2, last > system ? 24 : spare * 0.4)));
         sheet.scrollTo({ top, behavior: jump || reducedMotion() ? 'auto' : 'smooth' });
-        content.querySelectorAll('.sy').forEach((g, i) => { const v = eng.systems[i], y = v.y + off; g.classList.toggle('cut', i !== system && y + v.height > top + 4 && y < top + room - 4 && (y < top - 3 || y + v.height > top + room + 3)); });
+        content.querySelectorAll('.sy').forEach((g, i) => { const v = eng.systems[i], y = v.y + off; g.classList.toggle('cut', i !== system && !(i === system + 1 && last === system) && y + v.height > top + 4 && y < top + room - 4 && (y < top - 3 || y + v.height > top + room + 3)); });
       }
       lastSystem = system;
     }
@@ -172,7 +179,7 @@ export function createStage(ctx, scope, cfg) {
   function begin() {
     end();
     run = scope.child();
-    clearPaint(); hinted = ''; take = []; streak = 0; held.clear(); pos = startPos(); speeds = [{ from: pos, pct: opts.tempoPct }];
+    clearPaint(); kept = null; hinted = ''; take = []; streak = 0; held.clear(); pos = startPos(); speeds = [{ from: pos, pct: opts.tempoPct }];
     run.at = 0; run.hit = new Set(); run.started = performance.now();
     lastSystem = -1; place(pos);
     ctx.wake(run);
@@ -314,18 +321,20 @@ export function createStage(ctx, scope, cfg) {
   }
   function pause() {
     if (state === 'demo') { stop(); return; }
+    // The count before going on is stopped as well, for example when the app is left just then.
+    if (state === 'paused') { resuming++; resumeCancel?.(); resumeCancel = null; fill(count); ctx.listening.pause(); return; }
     if (state !== 'playing' && state !== 'counting') return;
     resumeCancel?.(); resumeCancel = null; fill(count);
     player?.pause(); ctx.listening.pause(); setState('paused');
   }
   async function resume() {
     if (state !== 'paused' || !run) return;
-    const mineRun = run;
+    const mineRun = run, turn = ++resuming; resumeCancel?.(); resumeCancel = null;
     ctx.audio.unlock();
     const ready = ctx.listening.resume();
     if (opts.mode === 'wait') { setState('playing'); run.stepAt = performance.now(); await ready; if (run === mineRun) blocked(); return; }
     await Promise.race([ready, new Promise(r => setTimeout(r, 2500))]);
-    if (run !== mineRun || state !== 'paused') return;
+    if (run !== mineRun || state !== 'paused' || turn !== resuming) return;
     const s = ctx.input.status ?? {};
     if (ctx.listening.active && s.source === 'none' && BLOCKED.includes(s.problem)) { ctx.listening.pause(); cfg.onProblem?.(s.problem); return; }
     const total = Math.min(4, Math.round(version.barLen / countUnit())), beat = quarterMs() * countUnit(); let n = total;
@@ -349,15 +358,21 @@ export function createStage(ctx, scope, cfg) {
     const hide = () => { if (document.hidden) stop(); }; run.on(document, 'visibilitychange', hide);
     p.start();
   }
-  /** Plays back a recorded take to its last note and shows its marks as they happen. waited: it was played in "Wait for me". */
-  function replay(notes, { waited } = {}) {
+  /** Shows how a finished run went, all of it at once. verdicts: Map(noteId -> verdict), or read from the kept keys. */
+  function review(notes, verdicts) {
+    const last = new Map(notes.filter(n => n.noteId).map(n => [n.noteId, n.verdict]));
+    kept = new Map(mine().map(n => [n.id, STATES.includes(verdicts?.get(n.id)) ? verdicts.get(n.id) : last.get(n.id) ?? 'missed']));
+    clearPaint(); for (const [id, v] of kept) paintNote(id, v);
+    hinted = ''; showNext();
+  }
+  /** Plays back a recorded take to its last note, with its marks already in place. waited: it was played in "Wait for me". */
+  function replay(notes, { waited, verdicts } = {}) {
     ctx.audio.unlock(); begin();
     const quarter = quarterMs() / 1000, written = new Map(version.notes.map(n => [n.id, n.start]));
     const slow = waited ?? looksWaited(notes, written, quarter), line = replayTimeline(notes, { written, quarter, length: version.length, waited: slow });
-    const heard = new Map(line.keys.filter(k => k.note.noteId).map(k => [k.note.noteId, k])), points = line.points;
-    const reach = q => { const p = points.find(p => p.q >= q - 1e-6); return p ? p.at : line.end; };   // when the cursor gets to a note nobody played
-    const marks = mine().map(n => { const k = heard.get(n.id); return { id: n.id, at: k ? k.at : slow ? reach(n.start) : (n.start + 0.4) * quarter, verdict: k?.note.verdict ?? 'missed' }; }).sort((a, b) => a.at - b.at);
-    let i = 0, j = 0, p = 0, on = [], t0 = 0;
+    const points = line.points;
+    let i = 0, p = 0, on = [], t0 = 0;
+    review(notes, verdicts);
     setState('demo');
     run.on(document, 'visibilitychange', () => { if (document.hidden) stop(); });
     run.frame(now => {
@@ -368,11 +383,10 @@ export function createStage(ctx, scope, cfg) {
       place(slow ? shown + (pos - shown) * (Math.abs(pos - shown) > 3 ? 1 : 0.25) : pos);
       while (i < line.keys.length && line.keys[i].at <= t) { const { note: n } = line.keys[i++], dur = Math.max(0.15, n.dur * quarter); ctx.audio.playNote(n.midi, { velocity: n.velocity || 80, dur }); piano?.set(n.midi, n.verdict === 'wrong' || n.verdict === 'extra' ? 'bad' : n.verdict === 'early' || n.verdict === 'late' ? n.verdict : 'ok'); on = on.filter(x => x.midi !== n.midi); on.push({ midi: n.midi, to: t + Math.max(0.25, dur) }); }
       on = on.filter(x => { if (x.to > t) return true; piano?.set(x.midi, null); return false; });
-      while (j < marks.length && marks[j].at <= t) paintNote(marks[j].id, marks[j++].verdict);
-      if (t > line.end + 0.5) { while (j < marks.length) paintNote(marks[j].id, marks[j++].verdict); piano?.clear(); end(); setState('done'); }
+      if (t > line.end + 0.5) { piano?.clear(); end(); setState('done'); }
     });
   }
-  function stop() { end(); ctx.audio.stopAll(); pos = startPos(); setState('idle'); hinted = ''; clearPaint(); lastSystem = -1; place(pos); showNext(); }
+  function stop() { end(); ctx.audio.stopAll(); pos = startPos(); setState('idle'); hinted = ''; clearPaint(); for (const [id, v] of kept ?? []) paintNote(id, v); lastSystem = -1; place(pos); showNext(); }
 
   const ro = new ResizeObserver(() => { const w = sheet.clientWidth, hh = wrap.clientHeight; if (w && (w !== ro.w || Math.abs(hh - ro.h) > 2)) { ro.w = w; ro.h = hh; layout(); } });
   ro.observe(wrap);
@@ -382,7 +396,7 @@ export function createStage(ctx, scope, cfg) {
   return {
     el: wrap, pianoEl: pianoBox, countEl: count, opts,
     get state() { return state; }, get engraving() { return eng; }, get position() { return pos; }, get streak() { return streak; }, get take() { return take; },
-    play, pause, resume, stop, demo, replay, paintNote, clearPaint, layout, content,
+    play, pause, resume, stop, demo, replay, review, paintNote, clearPaint, layout, content,
     /** Wait mode: goes past a step that was not heard. It never lowers the score. */
     skip() { if (state !== 'playing' || opts.mode !== 'wait') return; const out = judge.skip(); applyVerdicts(out); advanceWait(out); },
     /** Milliseconds the current step has been waiting. */

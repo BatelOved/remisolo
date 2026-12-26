@@ -6,7 +6,7 @@ import { KEY_SIGNATURES, label } from '../core/notation.js';
 
 const LETTERS = 'CDEFGAB';
 const SHARP_ORDER = 'FCGDAEB', FLAT_ORDER = 'BEADGCF';
-const FINGER = 1.38, HEAD = 1.18, STEM = 0.13, EPS = 1e-6;
+const FINGER = 1.38, CUE = 0.74, HEAD = 1.18, STEM = 0.13, EPS = 1e-6;
 const CLEFS = {
   treble: { glyph: 'gClef', line: 3, bottom: 30, sharps: [0, 1.5, -0.5, 1, 2.5, 0.5, 2], flats: [2, 0.5, 2.5, 1, 3, 1.5, 3.5] },
   bass: { glyph: 'fClef', line: 1, bottom: 18, sharps: [1, 2.5, 0.5, 2, 3.5, 1.5, 3], flats: [3, 1.5, 3.5, 2, 4, 2.5, 4.5] },
@@ -48,16 +48,19 @@ function clefFor(events, hand) {
 
 /** Turns events of one hand into drawable items: accidentals, stems, beams, triplets. */
 function prepare(version, hand, opt) {
-  const clef = opt.rhythm ? 'perc' : opt.clef ?? clefFor(version.events.filter(e => e.hand === hand), hand);
-  const bottom = CLEFS[clef].bottom, signature = keyMap(version.key);
-  const evs = version.events.filter(e => e.hand === hand).map(e => ({ ...e }));
+  const own = version.events.filter(e => e.hand === hand), fixed = opt.rhythm ? 'perc' : opt.clef;
+  // The clef most of the part is written in; <treble> and <bass> in the song text change it on the way.
+  const usual = fixed ?? clefFor(own.some(e => !e.clef && !e.rest) ? own.filter(e => !e.clef) : [], hand), signature = keyMap(version.key);
+  const evs = own.map(e => ({ ...e, clef: fixed ?? e.clef ?? usual }));
   const open = new Map();
-  let bar = -1, seen = {};
+  let bar = -1, seen = {}, before = null;
   const byBar = Array.from({ length: version.bars }, () => []);
   for (const e of evs) {
     if (e.bar !== bar) { bar = e.bar; seen = {}; }
-    byBar[e.bar].push(e);
-    const order = e.names.map((n, i) => ({ n, i, d: diatonic(n), midi: e.midis[i] })).sort((a, b) => a.d - b.d || a.midi - b.midi);
+    // A new clef stands small in front of its first note, or, for a whole new bar, in front of the bar line.
+    if (before && before !== e.clef) e.newClef = byBar[e.bar].length ? 'note' : 'bar';
+    before = e.clef; byBar[e.bar].push(e);
+    const { bottom } = CLEFS[e.clef], order = e.names.map((n, i) => ({ n, i, d: diatonic(n), midi: e.midis[i] })).sort((a, b) => a.d - b.d || a.midi - b.midi);
     e.heads = order.map(({ n, i, d, midi }) => {
       const p = split(n), key = p.l + p.o, want = p.acc === 'n' ? '' : p.acc;
       const held = e.tiedFrom ? open.get(midi) : null;
@@ -75,6 +78,7 @@ function prepare(version, hand, opt) {
   }
   // A bar that holds only one rest shows a centered whole-bar rest.
   byBar.forEach(list => { if (list.length === 1 && list[0].rest && !(version.pickup && list[0].bar === 0)) list[0].full = true; });
+  const clefAt = byBar.map(list => list[0]?.clef ?? usual);
 
   // Beams
   const unit = beamUnit(version.time);
@@ -126,6 +130,8 @@ function prepare(version, hand, opt) {
   }
   for (const e of evs) if (e.rest) { e.left = 0; e.width = GLYPHS[restGlyph(e)].w; e.right = e.width + (e.dotted ? 0.6 : 0); }
 
+  for (const e of evs) if (e.newClef === 'note') e.left = (e.clefX = e.left + cueWidth(e.clef) + 0.25) + 0.1;
+
   // Triplets
   const triplets = [];
   let t = [], sum = 0;
@@ -134,9 +140,10 @@ function prepare(version, hand, opt) {
     t.push(e); sum += e.dur;
     if (Math.abs(sum * 2 - Math.round(sum * 2)) < 1e-4) { if (t.length > 1) triplets.push(t); t = []; sum = 0; }
   }
-  return { hand, clef, events: evs, byBar, beams, triplets };
+  return { hand, clef: usual, clefAt, events: evs, byBar, beams, triplets };
 }
 
+const cueWidth = clef => GLYPHS[CLEFS[clef].glyph].w * CUE;
 const restGlyph = e => ({ w: 'restWhole', h: 'restHalf', q: 'restQuarter', e: 'rest8', s: 'rest16' })[e.full ? 'w' : e.length];
 const ideal = d => 2.35 + 1.25 * Math.log2(Math.max(d, 0.2) / 0.25);
 
@@ -164,11 +171,12 @@ function measureBars(version, staves, opt) {
       const next = cols[i + 1], d = (next ? next.q : start + len) - c.q;
       return { ideal: ideal(d) * (next ? 1 : 0.9), min: c.right + (next ? next.left + 0.35 : 0.7) };
     });
-    bars.push({ bar: b, start, len, cols, gaps, lead: 1.15 + cols[0].left });
+    const tail = Math.max(0, ...staves.map(s => s.byBar[b + 1]?.[0]?.newClef === 'bar' ? cueWidth(s.clefAt[b + 1]) + 0.55 : 0));   // room for a clef before the next bar line
+    bars.push({ bar: b, start, len, cols, gaps, lead: 1.15 + cols[0].left, tail });
   }
   return bars;
 }
-const widthAt = (bars, k) => bars.reduce((s, b) => s + b.lead + b.gaps.reduce((a, g) => a + Math.max(g.min, g.ideal * k), 0), 0);
+const widthAt = (bars, k) => bars.reduce((s, b) => s + b.lead + b.tail + b.gaps.reduce((a, g) => a + Math.max(g.min, g.ideal * k), 0), 0);
 
 function breakLines(bars, version, first, rest, opt) {
   if (opt.single) return [bars];
@@ -225,13 +233,13 @@ function shape(staff, x, opt) {
 }
 
 const DEFAULTS = {
-  width: 1000, sp: 11, names: 'none', fingers: true, numbers: true, single: false, stretch: 1.12, rhythm: false,
+  width: 1000, sp: 11, names: 'none', fingers: true, numbers: true, single: false, stretch: 1.12, rhythm: false, compact: false,
   bare: false, time: true, hands: null, gap: 3.2, margin: 1.2
 };
 
 /**
  * options: width (px), sp (px), names 'none'|'solfege'|'letters', fingers, numbers, single (one long line),
- *          rhythm (one-line staff), open (no final bar line), clef ('treble'|'bass', otherwise chosen from the notes), bare (no bar lines or time signature), hands (['R'], ['L'] or both; default: all)
+ *          compact (staves and names a little closer), rhythm (one-line staff), open (no final bar line), clef ('treble'|'bass', otherwise chosen from the notes), bare (no bar lines or time signature), hands (['R'], ['L'] or both; default: all)
  * returns { svg, width, height, sp, systems, notes: Map(id -> {x, y, system}), events, xAt(q) -> {x, system} }
  */
 export function engrave(version, options = {}) {
@@ -249,7 +257,7 @@ export function engrave(version, options = {}) {
 
   const out = [], systems = [], notes = new Map(), events = new Map();
   const px = v => f(v * sp);
-  const nameSize = Math.max(1.42, 16 / sp), barSize = Math.max(1.25, 16 / sp);   // never smaller than what can be read from the music stand
+  const nameSize = opt.compact ? Math.max(1.3, 14.5 / sp) : Math.max(1.42, 16 / sp), barSize = Math.max(1.25, 16 / sp);   // never smaller than what can be read from the music stand
   const hair = Math.max(1, Math.round(sp * 0.115)); // staff lines land on whole pixels so they stay crisp
   const glyph = (name, x, y, cls = '', scale = 1) => `<path${cls ? ` class="${cls}"` : ''} transform="translate(${px(x)} ${px(y)}) scale(${f(sp * scale)})" d="${GLYPHS[name].d}"/>`;
   const rect = (x, y, w, h, cls) => `<rect class="${cls}" x="${px(x)}" y="${px(y)}" width="${px(w)}" height="${px(h)}"/>`;
@@ -278,6 +286,7 @@ export function engrave(version, options = {}) {
         else marks.push({ q: b.start, x: at });
         at += Math.max(b.gaps[i].min, b.gaps[i].ideal * k);
       });
+      at += b.tail;
       edges.push({ bar: b.bar, x0: barX, x1: at });
     }
     const x1 = at;
@@ -291,6 +300,7 @@ export function engrave(version, options = {}) {
       const above = si === 0; // the upper staff has its fingerings above, the lower one below
       let top = -0.3, bottom = 4.3;
       for (const e of mine) {
+        if (e.newClef) { top = Math.min(top, -0.5); bottom = Math.max(bottom, 5); }
         if (e.rest) continue;
         e.fingersShown = opt.fingers ? e.heads.filter(h => h.finger && !e.tiedFrom).map(h => h.finger) : [];
         const size = Math.max(e.fingersShown.length * FINGER, opt.marks ? 1.3 : 0);
@@ -312,7 +322,7 @@ export function engrave(version, options = {}) {
     const snap = v => Math.round(v * sp) / sp;
     const y0 = snap(y + Math.max(opt.numbers ? 1.7 : 0.4, -info[0].top));
     const ys = [y0];
-    if (info[1]) ys.push(snap(y0 + Math.max(9.4, info[0].bottom + 1.1 - info[1].top)));
+    if (info[1]) ys.push(snap(y0 + Math.max(opt.compact ? 7.6 : 9.4, info[0].bottom + (opt.compact ? 0.5 : 1.1) - info[1].top)));
     const yEnd = ys.at(-1) + Math.max(4.4, info.at(-1).bottom);
     const sysTop = ys[0], sysBottom = ys.at(-1) + 4;
 
@@ -328,18 +338,24 @@ export function engrave(version, options = {}) {
       g.push(rect(left, sysTop - 0.05, 0.14, h + 0.1, 'bl'));
     }
     info.forEach(({ s }, i) => {
-      const c = CLEFS[s.clef];
+      const clef = s.clefAt[line[0].bar], c = CLEFS[clef];
       let cx = left + 0.7;
-      g.push(glyph(c.glyph, s.clef === 'perc' ? cx + 0.6 : cx, ys[i] + c.line, 'gl'));
+      g.push(glyph(c.glyph, clef === 'perc' ? cx + 0.6 : cx, ys[i] + c.line, 'gl'));
       cx += 2.75 + 0.55;
       if (!opt.rhythm) {
         const n = KEY_SIGNATURES[version.key] ?? 0, spots = n > 0 ? c.sharps : c.flats;
         for (let j = 0; j < Math.abs(n); j++) { g.push(glyph(n > 0 ? 'sharp' : 'flat', cx, ys[i] + spots[j], 'gl')); cx += n > 0 ? 1 : 0.92; }
         if (n) cx += 0.5;
       }
+      const cue = (name, x) => g.push(`<g class="cc" data-clef="${name}">${glyph(CLEFS[name].glyph, x, ys[i] + CLEFS[name].line, 'gl', CUE)}</g>`);
+      line.forEach((b, j) => {
+        const next = s.byBar[b.bar + 1]?.[0];
+        if (next?.newClef === 'bar') cue(next.clef, edges[j].x1 - cueWidth(next.clef) - 0.4);
+        for (const e of s.byBar[b.bar]) if (e.newClef === 'note') cue(e.clef, x.get(e.id) - e.clefX);
+      });
       if (li === 0 && timeW) g.push(`<g class="gl">${digits(version.time[0], cx + 1, ys[i] + 1)}${digits(version.time[1], cx + 1, ys[i] + 3)}</g>`);
     });
-    if (opt.numbers && barNumber(version, line[0].bar) > 0) g.push(`<text class="bn" x="${px(left + 0.1)}" y="${px(sysTop - (staves[0].clef === 'treble' ? 1.75 : 0.9))}" font-size="${px(barSize)}">${barNumber(version, line[0].bar)}</text>`);
+    if (opt.numbers && barNumber(version, line[0].bar) > 0) g.push(`<text class="bn" x="${px(left + 0.1)}" y="${px(sysTop - (staves[0].clefAt[line[0].bar] === 'treble' ? 1.75 : 0.9))}" font-size="${px(barSize)}">${barNumber(version, line[0].bar)}</text>`);
     // Bar lines
     if (!opt.bare) edges.forEach((e, i) => {
       const top = opt.rhythm ? sysTop + 1 : sysTop, h = opt.rhythm ? 2 : sysBottom - sysTop;
@@ -374,7 +390,7 @@ export function engrave(version, options = {}) {
           if (h.acc) inner += glyph(h.acc, ex + e.accLeft - 0.22 - (h.accCol + 1) * 1.12 + (1.12 - GLYPHS[h.acc].w), oy + h.y);
           if (e.dotted) inner += glyph('dot', ex + e.width + Math.max(0, ...e.heads.map(v => v.dx)) + 0.3, oy + (Number.isInteger(h.y) ? h.y - 0.5 : h.y));
           parts.push(`<g class="nt" data-n="${h.id}">${inner}</g>`);
-          if (!notes.has(h.id)) notes.set(h.id, { x: (ex + h.dx + hw / 2) * sp, y: (oy + h.y) * sp, system: li, event: e.id, midi: h.midi, bar: e.bar });
+          if (!notes.has(h.id)) notes.set(h.id, { x: (ex + h.dx + hw / 2) * sp, y: (oy + h.y) * sp, system: li, event: e.id, midi: h.midi, bar: e.bar, clef: e.clef });
         }
         const cx = ex + hw / 2, above = i === 0;
         events.set(e.id, { x: cx * sp, markY: (oy + e.markY) * sp, above, system: li });

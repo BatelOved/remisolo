@@ -20,7 +20,7 @@ export function screen(ctx, el, scope) {
     const choose = v => { ctx.set({ noteNames: v }); listen(); };
     step(art(60, ctx.names === 'letters' ? { 60: 'C', 62: 'D', 64: 'E' } : { 60: 'Do', 62: 'Re', 64: 'Mi' }, []), h('h1.d1', 'What do you call the notes?'), h('p.big', 'You can change this at any time in Settings.'), pick('songs', 'Do Re Mi Fa Sol La Si', 'Used in many countries and in singing', () => choose('solfege')), pick('songs', 'C D E F G A B', 'Used in English books and chord charts', () => choose('letters')));
   };
-  const listen = () => step(posturePic(), h('h1.d1', 'How should I hear you?'),
+  const listen = () => step(posturePic(), h('h1.d1', 'How should Remisolo hear you?'),
     pick('cable', 'With a USB cable', 'The most exact. Needs a data cable from the piano to the iPad.', cable), pick('mic', 'With the microphone', 'Works right away. Put the iPad on the music stand.', check), pick('practice', 'With the keys on the screen', 'No piano nearby? You can start here too.', () => { ctx.set({ listenWith: 'screen' }); ready(); }),
     h('div.note-msg', icon('lock', 22), h('p', { style: { 'font-size': '15.5px' } }, h('b', 'The microphone is on only while you play. '), 'Sound is never recorded, saved or sent, and nothing about you leaves this iPad. With a cable the microphone stays off.')));
   const cable = async () => { ctx.audio.unlock(); const r = await ctx.connectCable(); if (r === 'connected') { ctx.set({ listenWith: 'auto' }); ready(); } };

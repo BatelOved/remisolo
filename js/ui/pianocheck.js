@@ -49,7 +49,7 @@ export function screen(ctx, el, scope) {
     const none = btn('Nothing happened', () => take([]), { kind: 'soft' });
     fill(body, h('div.task', ask, where, reply, pips, none)); fill(dock, h('div.keysbox', piano.el));
     let got = [];
-    const look = () => { const s = ctx.input.status ?? {}; if (s.source !== 'none') source = s.source === 'cable' ? 'cable' : 'microphone'; device = s.device ?? device; if (s.problem) problem = s.problem; if (['refused', 'unsupported', 'interrupted'].includes(s.problem) && ctx.listening.active && !asked) { asked = 1; ctx.listening.help().then(() => { asked = 0; }); } };
+    const look = () => { const s = ctx.input.status ?? {}; if (document.hidden) return; /* leaving the app is no fault of the microphone */ if (s.source !== 'none') source = s.source === 'cable' ? 'cable' : 'microphone'; device = s.device ?? device; if (s.problem) problem = s.problem; if (['refused', 'unsupported', 'interrupted'].includes(s.problem) && ctx.listening.active && !asked) { asked = 1; ctx.listening.help().then(() => { asked = 0; }); } };
     mine.listen(ctx.input, 'status', look); Promise.resolve(ctx.listening.begin(mine)).then(() => { if (run === mine && !mine.closed) look(); });
     mine.listen(ctx.input, 'note', e => {
       if (e.type !== 'on' || !open) return;
@@ -87,7 +87,7 @@ export function screen(ctx, el, scope) {
         : mic ? 'Bring the iPad closer to the piano and do the sound check. Very low notes and chords are the hardest to hear; a cable solves that.' : 'Play one key at a time, just the gold one, and repeat the check.';
     fill(dock);
     fill(body, h('div.checkres', h('section.gold-field', h('h1.d1', title), h('p.big', advice), h('div.row.wrap', { style: { 'margin-top': 'auto' } }, btn('Copy results', copy, { icon: 'copy', kind: 'ink' }), btn('Once more', start, { icon: 'restart', kind: 'line' })), h('div.row.wrap', mic && good < rows.length ? btn('Sound check', () => soundCheck(ctx), { icon: 'mic', kind: 'line' }) : null, btn('Done', () => ctx.back('settings'), { kind: 'line' }))),
-      h('section', h('h2.d3', `${good} of ${rows.length} right`), h('ul.checklist', rows.map(r => { const ok = rowOk(r); return h('li', h('span', { style: { color: `var(--${ok ? 'ok' : 'bad'})` } }, icon(ok ? 'check' : 'cross', 22)), h('b', r.keys.map(m => ctx.note(m, r.keys.length < 2)).join(' ')), h('span', ok ? 'heard' : r.heard.length ? `heard ${r.heard.map(m => ctx.note(m, true)).join(' ')}` : 'nothing came')); })), h('pre.checktext', text))));
+      h('section', h('h2.d3', `${good} of ${rows.length} right`), h('ul.checklist', rows.map(r => { const ok = rowOk(r); return h('li', h('span', { style: { color: `var(--${ok ? 'ok' : 'bad'})` } }, icon(ok ? 'check' : 'cross', 22)), h('b', r.keys.map(m => ctx.note(m, r.keys.length < 2)).join(' ')), h('span', ok ? 'heard' : r.heard.length ? `heard ${r.heard.map(m => ctx.note(m, true)).join(' ')}` : 'nothing came')); })), h('details.checkmore', h('summary', 'Details'), h('pre.checktext', text)))));
   }
   const showText = text => dialog(close => { const t = h('textarea.search', { rows: '9', readonly: true, 'aria-label': 'Results', style: { width: '100%', padding: '14px', resize: 'none' } }); t.value = text; setTimeout(() => { t.focus(); t.select(); }, 50); return [h('h2.d2', 'Copy this text'), t, h('div.acts', btn('Done', () => close()))]; }, { label: 'Results' });
   intro();
