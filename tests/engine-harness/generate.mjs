@@ -7,11 +7,19 @@ import { look, LENGTHS, GRID, RATE } from '../../js/engine/spectrum.js';
 
 const [dir, out, seed0, count, names] = process.argv.slice(2);
 const pianos = names.split(',').map(n => loadPiano(`${dir}/${n}`, RATE, 3.2));
+const bass = loadPiano(`${dir}/band-bass`, RATE, 3), strings = loadPiano(`${dir}/band-strings`, RATE, 3);
 const fx = openSync(out + '.x', 'w'), fy = openSync(out + '.y', 'w');
 export const strikes = (x, threshold) => { const o = createOnsets({ threshold }), r = []; for (let e = 512; e <= x.length; e += 128) { const h = o.frame(x.subarray(e - 512, e), e); if (h) r.push(h.at); } return r; };
 for (let s = 0; s < Number(count); s++) {
-  const rnd = makeRandom(Number(seed0) + s), notes = randomNotes(rnd, { lo: 36, hi: 96 });
+  const rnd = makeRandom(Number(seed0) + s), notes = randomNotes(rnd, { repeat: rnd() < 0.3 ? 0.6 : 0.12 });
   let x = render(rnd.pick(pianos), notes, 3.4, RATE, { chorus: rnd() < 0.35 ? rnd.range(2, 13) : 0, cents: rnd.normal() * 6, rnd });
+  if (process.env.BAND && rnd() < 0.5) {                     // the app's backing band, which must not be taken for the learner
+    const s = [], b = [], beat = rnd.range(0.35, 0.9); let root = rnd.int(48, 59);
+    for (let t = rnd() * beat, k = 0; t < 3.3; t += beat, k++) { if (k % 4 === 0) { root = rnd.int(48, 59); for (const d of rnd.pick([[7, 12, 16], [12, 15, 19], [9, 12, 17]])) s.push({ midi: root + d, at: t, off: t + 4 * beat - 0.05, gain: 0.33 }); } if (k % 2 === 0) b.push({ midi: root - 12 - (k % 4 ? 5 : 0), at: t, off: t + 1.8 * beat }); }
+    const y = render(strings, s, 3.4, RATE), z = render(bass, b, 3.4, RATE); for (let i = 0; i < y.length; i++) { y[i] += z[i]; }
+    let e = 0, f = 0; for (let i = 0; i < x.length; i++) { e += x[i] ** 2; f += y[i] ** 2; }
+    const g = Math.sqrt(e / (f + 1e-9)) * 10 ** (rnd.range(-15, 5) / 20); x = x.map((v, i) => v + g * y[i]);
+  }
   if (rnd() < 0.93) x = damageRandomly(x, RATE, rnd, { drums: true });
   const ats = strikes(x, 0.07);
   if (rnd() < 0.4) ats.push(Math.round(rnd.range(0.4, 2.8) * RATE));

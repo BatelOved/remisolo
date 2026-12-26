@@ -75,7 +75,7 @@ export function createAudio({ env = globalThis } = {}) {
   const sample = (kind, list, midi) => files.get(kind + list.reduce((a, b) => Math.abs(b - midi) < Math.abs(a - midi) ? b : a));
 
   // ---- voices. `at` is audio-clock seconds.
-  function start(owner, src, chain, at, end, release, midi) {
+  function start(owner, src, chain, at, end, release, midi, sharp = true) {
     const gain = chain[chain.length - 1];
     let node = src; for (const n of chain) { node.connect(n); node = n; }
     const v = {
@@ -85,7 +85,7 @@ export function createAudio({ env = globalThis } = {}) {
     src.onended = () => { v.gone = true; voices.delete(v); for (const n of [src, ...chain]) try { n.disconnect(); } catch {} };
     if (end < Infinity) { gain.gain.setTargetAtTime(0, end, release); src.stop(end + release * 8); }
     voices.add(v);
-    if (midi !== undefined) { ringing.push(v); if (ringing.length > 400) ringing.splice(0, 200); }
+    if (midi !== undefined && sharp) { ringing.push(v); if (ringing.length > 400) ringing.splice(0, 200); }
     if (voices.size > 90) { const old = [...voices].filter(x => x.at < ctx.currentTime).sort((a, b) => a.at - b.at)[0]; old?.stop(); }
     return v;
   }
@@ -109,7 +109,7 @@ export function createAudio({ env = globalThis } = {}) {
       const s = sample('strings', STRINGS, e.midi), dark = ctx.createBiquadFilter(), rise = 0.22; dark.type = 'lowpass'; dark.frequency.value = 2300; dark.Q.value = 0.2;
       src.buffer = s.buffer; src.loop = true; src.loopStart = s.from; src.loopEnd = s.to; src.playbackRate.value = 2 ** ((e.midi - s.midi) / 12);
       g.gain.setValueAtTime(0, at); g.gain.linearRampToValueAtTime(LEVEL.strings / s.rms * v / 0.38, at + rise);
-      src.start(at, s.start); return start(owner, src, [dark, g], at, at + Math.max(rise + 0.02, dur - 0.05), 0.16, e.midi);
+      src.start(at, s.start); return start(owner, src, [dark, g], at, at + Math.max(rise + 0.02, dur - 0.05), 0.16, e.midi, false);
     }
     if (e.part === 'pluck') { g.disconnect(); return piano(owner, e.midi, e.velocity, at, dur, LEVEL.pluck * 2.2); }
     src.buffer = buffers[e.part]; g.gain.value = (LEVEL[e.part] ?? 0.2) * v * 2; src.start(at); return start(owner, src, [g], at, Infinity, 0);
@@ -203,8 +203,8 @@ export function createAudio({ env = globalThis } = {}) {
     playNote(midi, { velocity = 80, when, dur = 1 } = {}) { build(); const at = Math.max(when ?? 0, ctx.currentTime + 0.002), v = piano(null, midi, velocity, at, dur); return { stop: () => v?.stop(ctx.currentTime, 0.08) }; },
     stopAll() { if (ctx) for (const v of [...voices]) v.stop(ctx.currentTime, 0.03); },
     createPlayer,
-    /** Keys the app itself is sounding now or was a moment ago. Give this to the listening engine. */
-    sounding() { if (!ctx) return []; const t = ctx.currentTime, r = new Set(); for (let i = ringing.length - 1; i >= 0; i--) { const v = ringing[i]; if (v.end < t - 0.5) { ringing.splice(i, 1); continue; } if (v.at <= t + 0.03) r.add(v.midi); } return [...r]; },
+    /** Keys the app itself struck a moment ago. Give this to the listening engine (getPlaying): a held note cannot be mistaken for a new key press. */
+    sounding() { if (!ctx) return []; const t = ctx.currentTime, r = new Set(); for (let i = ringing.length - 1; i >= 0; i--) { const v = ringing[i]; if (v.at < t - 0.2 || v.gone && v.at > t) { ringing.splice(i, 1); continue; } if (v.at <= t + 0.03) r.add(v.midi); } return [...r]; },
     setVolume(v) { volume = Math.max(0, Math.min(1, v)) ** 1.5; if (out) out.master.gain.setTargetAtTime(volume, ctx.currentTime, 0.02); },
     get now() { return ctx?.currentTime ?? 0; },
     get context() { return ctx; },

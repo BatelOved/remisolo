@@ -92,5 +92,11 @@ export function writeBand(version) {
       if (late && pulses >= 4 && (bar - first) % 4 === 3) { add(s + barLen - pulse / 2, 0.2, 'brush', 24); }
     }
   }
-  return ev.sort((a, b) => a.q - b.q);
+  // Leave room for the learner: never double a written key at the moment it is struck.
+  const written = new Set((version.notes ?? []).map(n => `${n.midi}@${n.start.toFixed(2)}`)), clash = (q, m) => [-0.04, -0.02, 0, 0.02].some(d => written.has(`${m}@${(q + d).toFixed(2)}`));
+  const free = ev.flatMap(e => {
+    if ((e.part !== 'pluck' && e.part !== 'bass') || !clash(e.q, e.midi)) return [e];
+    return e.part === 'bass' && e.midi - 12 >= 28 ? [{ ...e, midi: e.midi - 12 }] : e.part === 'bass' ? [e] : [];
+  });
+  return free.sort((a, b) => a.q - b.q);
 }

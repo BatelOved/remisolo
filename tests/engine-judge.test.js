@@ -61,3 +61,8 @@ test('tempo changes and loop rounds', () => {
   const j = createJudge({ notes: notes(FOUR), tempo: 60 }); assert.equal(on(j, 60, 0.35)[0].verdict, 'late'); j.setTempo(180); assert.equal(on(j, 62, 1.35)[0].verdict, 'correct');
   j.restart(); assert.equal(j.result().heard, 0); [60, 62, 64, 65].forEach((m, i) => on(j, m, i)); assert.equal(j.result().score, 100);
 });
+test('microphone: a key hidden under its lower octave is doubt, not a miss, and does not cost stars', () => {
+  const j = createJudge({ notes: notes('C4w |', 'C3w |'), tempo: 60, source: 'mic' }); on(j, 48, 0, 1, 'mic'); assert.deepEqual(j.advance(9).map(v => v.verdict), ['unsure']); assert.equal(j.result().heard, 100); assert.equal(j.result().stars, 3);
+  const c = createJudge({ notes: notes('C4w |', 'C3w |'), tempo: 60 }); on(c, 48, 0); assert.deepEqual(c.advance(9).map(v => v.verdict), ['missed'], 'the cable knows');
+  const w = createJudge({ notes: notes('C4h D4h |', 'C3w |'), mode: 'wait', source: 'mic' }); assert.deepEqual(on(w, 60, 0, 0.2, 'mic'), []); on(w, 48, 0.1, 1, 'mic'); assert.equal(on(w, 60, 0.1, 0.2, 'mic')[0].verdict, 'unsure'); assert.deepEqual(w.waitingFor(), [62]);
+});

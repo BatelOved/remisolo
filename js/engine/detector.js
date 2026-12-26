@@ -9,10 +9,10 @@ import { look, LENGTHS, RATE, GRID } from './spectrum.js';
 import { recognise } from './net.js';
 
 const SURE = [0.95, 0.92, 0.88, 0.8, 0.6];          // needed at each look for any key
-const SURE_DUE = [0.75, 0.65, 0.6, 0.55, 0.45];     // needed for a key that is due now
+const SURE_DUE = [0.75, 0.6, 0.5, 0.4, 0.25];      // needed for a key that is due now, when no other key fits better
 const LOW_SURE = 0.6;                               // events below this are only a guess
 const GUESS = 0.25;
-const RIVALS = [1, 2, 12, 19, 24];                  // keys easily mistaken for each other
+const MASKS = [12, 19, 24];
 const KEEP = 2 * RATE;
 
 export function createDetector({ sampleRate, tuningCents = 0 }) {
@@ -42,7 +42,7 @@ export function createDetector({ sampleRate, tuningCents = 0 }) {
   function judge(o, step, final, events) {
     look(buf, at(o.at), step, cents, grid); recognise(grid, step, p);
     const now = o.at / RATE; let best = -1;
-    const isDue = m => due.includes(m), own = m => { const t = playing.get(m); return t !== undefined && t > now - 0.35; };
+    const isDue = m => due.includes(m), own = m => { const t = playing.get(m); return t !== undefined && t > now - 0.15; };
     const add = (m, conf) => {
       if (now - (last.get(m) ?? -9) < 0.12) { o.any = true; return; }
       if (own(m)) { if (!isDue(m)) return; conf = Math.min(conf, 0.4); }
@@ -50,18 +50,21 @@ export function createDetector({ sampleRate, tuningCents = 0 }) {
       events.push({ type: 'on', midi: m, time: now, velocity: o.vel, confidence: conf, decided: (o.at + LENGTHS[step]) / RATE });
       if (conf >= LOW_SURE) sounding.set(m, { peak: power(m, o.at + 400, 1536), low: 0, since: o.at });
     };
+    let other = 0; for (let n = 0; n < 61; n++) if (!isDue(n + 36) && !own(n + 36)) other = Math.max(other, p[n]);
     for (let n = 0; n < 61; n++) {
       const m = n + 36; if (o.done.has(m)) continue;
-      const v = p[n], rival = Math.max(...RIVALS.flatMap(d => [n - d, n + d]).filter(k => k >= 0 && k < 61 && !isDue(k + 36)).map(k => p[k]));
+      const v = p[n];
       const ghost = [...playing.entries()].some(([q, t]) => q !== m && t > now - 0.1 && (Math.abs(q - m) === 12 || Math.abs(q - m) === 19 || Math.abs(q - m) === 24));
       const k = final ? SURE.length - 1 : step;
       if (ghost && v < 0.97) continue;
       if (v >= SURE[k]) add(m, v);
-      else if (isDue(m) && v >= SURE_DUE[k] && v > rival) add(m, Math.max(v, LOW_SURE));
+      else if (isDue(m) && v >= SURE_DUE[k] && v > 1.5 * other) add(m, Math.max(v, LOW_SURE));
       if (best < 0 || v > p[best]) best = n;
     }
+    // An octave (or octave and fifth) above another struck key hides inside its sound. When it is due, say that it may be there.
+    if (final) for (const m of due) if (!o.done.has(m) && m >= 36 && m <= 96 && MASKS.some(d => o.done.has(m - d))) add(m, Math.max(0.1, Math.min(p[m - 36], LOW_SURE - 0.01)));
     // Something was struck but it is not clear what: say so instead of guessing loudly.
-    if (final && !o.any && !o.done.size && best >= 0 && p[best] >= GUESS) add(best + 36, Math.min(p[best], LOW_SURE - 0.01));
+    if (final && !o.any && !o.done.size && best >= 0 && p[best] >= (isDue(best + 36) ? 0.08 : GUESS)) add(best + 36, Math.min(p[best], LOW_SURE - 0.01));
   }
 
   return {
@@ -95,7 +98,7 @@ export function createDetector({ sampleRate, tuningCents = 0 }) {
     },
     /** Keys that are due about now. Only makes the detector a little quicker to accept them. */
     setExpected(midis) { due = [...midis]; },
-    /** Keys the app itself is sounding now. */
+    /** Keys the app itself struck in the last fifth of a second. */
     setPlaying(midis) { const t = total / RATE; for (const m of midis) playing.set(m, 1e9); for (const [m, v] of playing) if (!midis.includes(m)) { if (v > 1e8) playing.set(m, t); else if (v < t - 1) playing.delete(m); } },
     setTuning(c) { cents = c; },
     get seconds() { return total / RATE; },

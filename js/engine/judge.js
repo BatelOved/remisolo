@@ -3,6 +3,7 @@
 // flow: the song keeps going; every written note gets one verdict. wait: the song stands still at each step until it is right.
 // Nothing here ever stops or ends a song. Doubt always counts for the learner: 'unsure' never lowers the score.
 const EPS = 1e-6;
+const MASKS = [12, 19, 24];                                // above a struck key these hide inside its sound
 const SURE = 0.6;                                          // microphone events below this are only a guess
 
 const WINDOWS = {                                          // milliseconds: full marks, still on time, can match at all
@@ -36,6 +37,9 @@ export function createJudge({ notes, tempo = 80, mode = 'flow', source = 'cable'
     settle(n, verdict, { deltaMs: mode === 'wait' ? null : Math.round(deltaMs), playedMidi: midi, timing });
     return { noteId: n.id, midi, verdict, deltaMs: Math.round(deltaMs) };
   };
+
+  /** The lower key, played right at the same moment, whose sound covers this one. */
+  const under = n => heads.some(o => Math.abs(o.start - n.start) < 1e-3 && MASKS.includes(n.midi - o.midi) && ['correct', 'early', 'late'].includes(o.state));
 
   function flowNote(midi, conf, at) {
     const reach = windowQ(w().match), open = heads.filter(n => (!n.state || n.state === 'missed') && Math.abs(n.start - at) <= reach + EPS);
@@ -72,7 +76,13 @@ export function createJudge({ notes, tempo = 80, mode = 'flow', source = 'cable'
     if (!s) return [];
     const n = s.notes.find(o => o.midi === midi && !o.state);
     if (n) {
-      if (conf < SURE && input === 'mic' && conf < 0.4) return [];
+      if (conf < SURE) {
+        // Hidden above a lower key that was just struck with it: go on, but do not claim to know. Any other guess is not enough.
+        if (!s.notes.some(o => MASKS.includes(midi - o.midi) && o.at !== undefined && Math.abs(time - o.at) < 200)) return [];
+        settle(n, 'unsure'); if (s.notes.every(o => o.state)) { step++; lastWrong = null; }
+        return [{ noteId: n.id, midi, verdict: 'unsure', deltaMs: 0 }];
+      }
+      n.at = time;
       const r = hit(n, midi, 0);
       if (s.notes.every(o => o.state)) { step++; lastWrong = null; }
       return [r];
@@ -101,7 +111,8 @@ export function createJudge({ notes, tempo = 80, mode = 'flow', source = 'cable'
       for (const n of heads) {
         if (n.start + late >= posQuarters) break;
         if (n.state) continue;
-        const verdict = n.doubt && !n.heardWrong ? 'unsure' : 'missed';
+        const hidden = input === 'mic' && !n.heardWrong && under(n);
+        const verdict = (n.doubt || hidden) && !n.heardWrong ? 'unsure' : 'missed';
         settle(n, verdict, { playedMidi: n.playedMidi }); out.push({ noteId: n.id, midi: n.midi, verdict });
       }
       return out;
@@ -118,7 +129,7 @@ export function createJudge({ notes, tempo = 80, mode = 'flow', source = 'cable'
     setTempo(bpm) { msPerQuarter = 60000 / bpm; },
     /** Starts a loop pass: forgets the verdicts from `from` up to `to` (quarters), or everything. */
     restart(from = -Infinity, to = Infinity) {
-      for (const n of list) if (n.start >= from - EPS && n.start < to - EPS) Object.assign(n, { state: null, deltaMs: null, playedMidi: null, timing: null, heardWrong: false, doubt: false, firstWrong: undefined });
+      for (const n of list) if (n.start >= from - EPS && n.start < to - EPS) Object.assign(n, { state: null, deltaMs: null, playedMidi: null, timing: null, heardWrong: false, doubt: false, firstWrong: undefined, at: undefined });
       extras = extras.filter(e => e.pos < from || e.pos >= to); pos = from; lastWrong = null;
       step = Math.max(0, steps.findIndex(s => s.notes.some(n => !n.state)));
     },
@@ -136,9 +147,10 @@ export function createJudge({ notes, tempo = 80, mode = 'flow', source = 'cable'
       const pitch = 100 * mean(judged, value) * (1 - stray);
       const timing = mode === 'wait' ? null : 100 * mean(timed, n => n.timing);
       const score = timing === null ? pitch : 0.7 * pitch + 0.3 * (hits.length ? timing : 0);
+      // A key hidden under its lower octave counts as heard: nobody could tell, and the learner should not lose stars for it.
       // Heard: how much of the song there is an honest verdict for. Silence is not an answer either:
       // a song in which nothing at all was picked up was not heard.
-      const heard = heads.length && hits.length + heads.filter(n => n.heardWrong && n.state === 'missed').length ? 100 * judged.length / heads.length : 0;
+      const heard = heads.length && hits.length + heads.filter(n => n.heardWrong && n.state === 'missed').length ? 100 * (judged.length + heads.filter(n => n.state === 'unsure' && under(n)).length) / heads.length : 0;
       const stars = heard < 80 ? 0 : score >= 90 ? 3 : score >= 75 ? 2 : score >= 55 ? 1 : 0;
       const bars = [...new Set(list.map(n => n.bar))].sort((a, b) => a - b);
       const perBar = bars.map(bar => {
