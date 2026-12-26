@@ -16,7 +16,7 @@ const TEST_KEYS = [60, 67, 52, 72];
 export function createInput({ getSettings = () => ({}), getPlaying = null, env = globalThis } = {}) {
   const nav = env.navigator, doc = env.document, now = () => env.performance.now();
   const handlers = { note: new Set(), status: new Set() };
-  let wanted = false, problem = null, expected = [], playing = [], status = { source: 'none', device: null, micOn: false, problem: null }, shown = '';
+  let checking = false, wanted = false, problem = null, expected = [], playing = [], status = { source: 'none', device: null, micOn: false, problem: null }, shown = '';
   const settings = () => getSettings?.() ?? {};
   const emit = (name, x) => { for (const f of [...handlers[name]]) try { f(x); } catch (e) { env.console?.error?.(e); } };
   const onScreen = new Set(), heard = new Set();
@@ -95,6 +95,9 @@ export function createInput({ getSettings = () => ({}), getPlaying = null, env =
     press(midi, velocity = 80) { onScreen.add(midi); emit('note', { type: 'on', midi, velocity, time: now(), source: 'screen', confidence: 1 }); },
     release(midi) { if (onScreen.delete(midi)) emit('note', { type: 'off', midi, velocity: 0, time: now(), source: 'screen', confidence: 1 }); },
 
+    /** Ends a running calibration and closes the microphone. */
+    cancelCalibrate() { if (checking) input.stopListening(); },
+
     /**
      * Measures room noise, delay and piano tuning. onStep receives, in order:
      *   {kind:'quiet'} {kind:'delay'} {kind:'key', midi, index, count} {kind:'heard', midi, heard, ok} ... {kind:'done', result}
@@ -102,9 +105,10 @@ export function createInput({ getSettings = () => ({}), getPlaying = null, env =
      */
     async calibrate(onStep = () => {}) {
       if (cable.device) throw Object.assign(new Error('The cable is connected'), { code: 'cable' });
-      const was = wanted;
+      const was = wanted; checking = true;
       await input.startListening({ mic: true });
       const s = mic.live;
+      if (!s) checking = false;
       if (!s) throw Object.assign(new Error('Microphone not available'), { code: problem ?? 'refused' });
       const check = () => { if (mic.live !== s) throw Object.assign(new Error('Stopped'), { code: 'stopped' }); };
       const wait = async ms => { for (let t = 0; t < ms; t += 50) { await new Promise(r => env.setTimeout(r, 50)); check(); } };
@@ -133,7 +137,7 @@ export function createInput({ getSettings = () => ({}), getPlaying = null, env =
         const result = { offsetMs: Math.round(offsetMs), tuningCents, noise: +noise.toFixed(5), keys, ok: keys.filter(k => k.heard === k.midi).length >= 3 };
         onStep({ kind: 'done', result });
         return result;
-      } finally { stopKeys(); s.watch = s.tap = null; if (!was) input.stopListening(); }
+      } finally { checking = false; stopKeys(); s.watch = s.tap = null; if (!was) input.stopListening(); }
     }
   };
   return input;

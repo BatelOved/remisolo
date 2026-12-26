@@ -1,6 +1,6 @@
 # Trains the small note recogniser. python train.py <out weights .json> <minutes> <train prefixes...> -- <validation prefixes...>
 # Every key is judged by the same weights: what is heard at its own overtones, between them, and at the keys around it.
-import sys, json, time, numpy as np, torch
+import os, sys, json, time, numpy as np, torch
 from torch import nn
 torch.set_num_threads(2); torch.manual_seed(1)
 GRID, NL = 385, 5
@@ -41,10 +41,13 @@ def report(net, X, Y, name):
     print(name, 'recall/false per note at p>.5 (p>.9):', ' '.join(out), flush=True); net.train()
 if __name__ == '__main__':
     sep = sys.argv.index('--'); mins = float(sys.argv[2]); X, Y = load(sys.argv[3:sep]); vals = [(p, *load([p])) for p in sys.argv[sep+1:]]
-    net = Net(); print('train', len(X), 'weights', sum(p.numel() for p in net.parameters()), flush=True)
+    net = Net()
+    if os.environ.get('START'):
+        w = json.load(open(os.environ['START']))['layers']; net.load_state_dict({k: torch.tensor(v) for k, v in w.items()})
+    LR = float(os.environ.get('LR', 3e-3)); print('train', len(X), 'weights', sum(p.numel() for p in net.parameters()), flush=True)
     opt = torch.optim.AdamW(net.parameters(), 3e-3, weight_decay=1e-4); t0 = time.time(); last = t0; it = 0; run = 0
     while (el := (time.time() - t0) / 60) < mins:
-        for g in opt.param_groups: g['lr'] = 3e-3 * min(1, it / 200) * (0.5 + 0.5 * np.cos(np.pi * el / mins)) + 1e-5
+        for g in opt.param_groups: g['lr'] = LR * min(1, it / 200) * (0.5 + 0.5 * np.cos(np.pi * el / mins)) + 1e-5
         i = torch.randint(len(X), (192,)); k = torch.randint(NL, (192,)); y = Y[i, k]
         z = net(X[i, k], k); w = (y != 2).float(); l = (nn.functional.binary_cross_entropy_with_logits(z, (y == 1).float(), reduction='none') * w).sum() / 192
         opt.zero_grad(); l.backward(); nn.utils.clip_grad_norm_(net.parameters(), 1.0); opt.step(); it += 1; run = run * .99 + l.item() * .01

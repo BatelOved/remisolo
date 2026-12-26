@@ -12,7 +12,7 @@ export const strikes = (x, threshold) => { const o = createOnsets({ threshold })
 for (let s = 0; s < Number(count); s++) {
   const rnd = makeRandom(Number(seed0) + s), notes = randomNotes(rnd, { lo: 36, hi: 96 });
   let x = render(rnd.pick(pianos), notes, 3.4, RATE, { chorus: rnd() < 0.35 ? rnd.range(2, 13) : 0, cents: rnd.normal() * 6, rnd });
-  if (rnd() < 0.93) x = damageRandomly(x, RATE, rnd);
+  if (rnd() < 0.93) x = damageRandomly(x, RATE, rnd, { drums: true });
   const ats = strikes(x, 0.07);
   if (rnd() < 0.4) ats.push(Math.round(rnd.range(0.4, 2.8) * RATE));
   for (const at of ats) {

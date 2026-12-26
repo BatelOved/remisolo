@@ -1,0 +1,94 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createInput } from '../js/engine/index.js';
+import { makeReader } from '../js/engine/cable.js';
+import { tickDelay } from '../js/engine/index.js';
+import { FakePort, fakeWorld, settle } from './engine-fakes.js';
+
+const make = async (opts, port) => { const w = fakeWorld(opts), input = createInput({ env: w.env }), notes = [], states = []; input.on('note', e => notes.push(e)); input.on('status', s => states.push(s)); if (port) w.access.inputs.set(port.id, port); return { w, input, notes, states }; };
+const short = l => l.map(e => `${e.type}${e.midi}`).join(' ');
+
+test('cable: every delivery style gives each note once', async () => {
+  for (const via of ['property', 'event', 'same', 'both']) {
+    const p = new FakePort('CASIO USB-MIDI', { via }), { input, notes } = await make({}, p);
+    assert.equal(await input.connectCable(), 'connected');
+    p.send(0x90, 60, 70); p.send(0x90, 64, 71); p.send(0x80, 60, 0); p.send(0x90, 64, 0); p.send(0x95, 60, 5); p.send(0x85, 60, 0);
+    assert.equal(short(notes), 'on60 on64 off60 off64 on60 off60', via);
+    assert.equal(notes[0].velocity, 70); assert.equal(notes[0].source, 'cable'); assert.equal(notes[0].confidence, 1);
+  }
+});
+test('cable: bundled messages, a left-out first byte, clock bytes and system messages', () => {
+  const got = [], read = makeReader((t, m, v) => got.push([t, m, v]));
+  read([0x90, 60, 80, 0xf8, 64, 81, 0xfe, 67, 0xf8, 82]); read([0xf0, 1, 2, 3, 0xf7]); read([5, 6]); read([0xb0, 64, 127, 0xc0, 3, 0x90, 60, 0]); read([64, 0]);
+  assert.deepEqual(got, [['on', 60, 80], ['on', 64, 81], ['on', 67, 82], ['off', 60, 0], ['off', 64, 0]]);
+});
+test('cable: virtual ports are ignored, refusal and missing support are told apart', async () => {
+  const v = new FakePort('MIDIWeb In'), { input, w } = await make({}, v); w.access.inputs.set('n', new FakePort('Network Session 1', { id: 'n' })); w.access.inputs.set('s', new FakePort('Session 1', { id: 's' }));
+  assert.equal(await input.connectCable(), 'none'); assert.equal(input.status.source, 'none');
+  assert.equal(await (await make({ midi: false })).input.connectCable(), 'unsupported');
+  assert.equal(await (await make({ midi: 'no' })).input.connectCable(), 'refused');
+});
+test('cable: plugging in closes the microphone at once, unplugging brings it back only during an activity', async () => {
+  const { w, input, notes, states } = await make({}); await input.connectCable();
+  await input.startListening({ mic: true }); assert.equal(input.status.source, 'mic'); assert.ok(w.micLive());
+  const p = new FakePort('CASIO USB-MIDI'); w.plug(p);
+  assert.equal(input.status.source, 'cable'); assert.equal(input.status.micOn, false); assert.equal(w.micLive(), false);
+  p.send(0x90, 60, 90); w.unplug(p); assert.equal(short(notes), 'on60 off60', 'held keys are let go');
+  await settle(); assert.equal(input.status.source, 'mic');
+  input.stopListening(); assert.equal(w.micLive(), false);
+  const q = new FakePort('CASIO USB-MIDI', { id: 'again' }); w.access.inputs.set('again', q); w.tick(); assert.equal(input.status.source, 'cable', 'found without an announcement');
+  q.send(0x90, 62, 90); assert.equal(notes.at(-1).midi, 62);
+  await input.startListening({ mic: true }); assert.equal(w.log.asks, 2, 'never asks for the microphone while the cable is in');
+  input.stopListening(); w.unplug(q); await settle(); assert.equal(w.micLive(), false); assert.ok(states.length > 4);
+});
+test('microphone: every way out releases it completely', async () => {
+  const exits = {
+    stop: ({ input }) => input.stopListening(),
+    'without mic': ({ input }) => input.startListening({ mic: false }),
+    hidden: ({ w }) => { w.doc.hidden = true; w.doc.fire('visibilitychange'); },
+    pagehide: ({ w }) => w.env.win.pagehide.forEach(f => f()),
+    freeze: ({ w }) => w.doc.fire('freeze'),
+    ended: ({ w }) => w.log.tracks[0].onended(),
+    muted: ({ w }) => w.log.tracks[0].onmute(),
+    interrupted: ({ w }) => { w.log.contexts[0].state = 'interrupted'; w.log.contexts[0].onstatechange(); }
+  };
+  for (const [name, leave] of Object.entries(exits)) for (const worklet of [true, false]) {
+    const x = await make({ worklet }); await x.input.startListening({ mic: true }); assert.ok(x.input.status.micOn, name);
+    leave(x); await settle();
+    assert.equal(x.w.micLive(), false, name); assert.equal(x.input.status.micOn, false, name); assert.equal(x.input.listening, false, name);
+    const n = x.notes.length; x.w.log.wires.forEach(f => f(new Float32Array(512).fill(0.3))); assert.equal(x.notes.length, n);
+    x.w.doc.hidden = false; x.w.doc.fire('visibilitychange'); x.w.tick(); await settle(); assert.equal(x.w.micLive(), false, name + ' stays off');
+  }
+});
+test('microphone: permission that arrives after leaving is thrown away', async () => {
+  for (const leave of ['stop', 'hidden', 'cable']) {
+    const x = await make({}); let answer; x.w.log.hold = new Promise(r => { answer = r; });
+    if (leave === 'cable') await x.input.connectCable();
+    const started = x.input.startListening({ mic: true }); await settle(); assert.equal(x.w.log.asks, 1);
+    if (leave === 'stop') x.input.stopListening(); if (leave === 'hidden') { x.w.doc.hidden = true; x.w.doc.fire('visibilitychange'); } if (leave === 'cable') x.w.plug(new FakePort('CASIO'));
+    answer(); await started; await settle();
+    assert.equal(x.w.log.tracks[0].readyState, 'ended', leave); assert.equal(x.w.micLive(), false, leave); assert.equal(x.input.status.micOn, false, leave);
+  }
+  const x = await make({}); let go; x.w.log.moduleHold = new Promise(r => { go = r; }); const s = x.input.startListening({ mic: true }); await settle(); x.input.stopListening(); go(); await s; assert.equal(x.w.micLive(), false, 'stopped while the audio part was loading');
+});
+test('microphone: stop and start again while the question is on screen leaves exactly one open', async () => {
+  const x = await make({}); let answer; x.w.log.hold = new Promise(r => { answer = r; });
+  const a = x.input.startListening(); await settle(); x.input.stopListening(); const b = x.input.startListening(); await settle(); answer(); await Promise.all([a, b]); await settle();
+  assert.equal(x.w.log.tracks.filter(t => t.readyState === 'live').length, 1); assert.equal(x.w.log.contexts.filter(c => c.state !== 'closed').length, 1); assert.ok(x.input.status.micOn);
+  await Promise.all([x.input.startListening(), x.input.startListening()]); assert.equal(x.w.log.tracks.filter(t => t.readyState === 'live').length, 1);
+  x.input.stopListening(); assert.equal(x.w.micLive(), false);
+});
+test('microphone: refusal and missing support are reported, hidden pages never listen', async () => {
+  const a = await make({ micAnswer: 'no' }); await a.input.startListening(); assert.equal(a.input.status.problem, 'refused'); assert.equal(a.w.micLive(), false); assert.equal(a.input.listening, false);
+  const b = await make({}); delete b.w.env.navigator.mediaDevices; await b.input.startListening(); assert.equal(b.input.status.problem, 'unsupported');
+  const c = await make({}); c.w.doc.hidden = true; await c.input.startListening(); assert.equal(c.w.log.asks, 0);
+});
+test('screen keys', async () => {
+  const { input, notes } = await make({}); input.press(60); input.release(60); input.release(60);
+  assert.equal(short(notes), 'on60 off60'); assert.equal(notes[0].source, 'screen');
+});
+test('delay: a tick is found in noise, silence gives nothing', () => {
+  const rate = 48000, x = new Float32Array(rate / 2).map((_, i) => 0.01 * Math.sin(i * i)); const quiet = x.slice(), at = Math.round(0.083 * rate);
+  for (let i = 0; i < 576; i++) x[at + i] += 0.1 * Math.sin(2 * Math.PI * 2600 * i / rate) * Math.sin(Math.PI * i / 576);
+  assert.ok(Math.abs(tickDelay([[5, x]], rate, 5, 2600) - 83) < 4); assert.equal(tickDelay([[5, quiet.fill(0)]], rate, 5, 2600), null);
+});

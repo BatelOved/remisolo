@@ -1,6 +1,7 @@
 // Renders test scenes from recorded piano notes and damages them the way a room, a small speaker and a tablet microphone do.
 import { readFileSync, readdirSync } from 'node:fs';
-import { makeFFT, makeResampler } from '../../js/engine/dsp.js';
+import { makeResampler } from '../../js/engine/dsp.js';
+import { makeKit } from '../../js/audio/kit.js';
 
 export function makeRandom(seed) {
   let a = seed >>> 0;
@@ -110,6 +111,7 @@ function fft(re, im) {
   }
 }
 
+const kits = new Map();
 // ---- damage. Each takes (x, rate, rnd, amount) and returns the damaged signal.
 export const damage = {
   room(x, rate, rnd, { rt = rnd.range(0.2, 0.8), wet = rnd.range(0.1, 0.8) } = {}) {
@@ -161,6 +163,13 @@ export const damage = {
     const g = rms(x) * 10 ** (-snr / 20) / (rms(n) + 1e-9);
     return x.map((v, i) => v + n[i] * g);
   },
+  appDrums(x, rate, rnd, { db = rnd.range(-18, 6), names = null } = {}) {
+    // The app's own metronome and drums coming out of the tablet next to the microphone.
+    const kit = kits.get(rate) ?? makeKit(rate); kits.set(rate, kit); x = Float32Array.from(x);
+    const g = rms(x) * 10 ** (db / 20) * 8, set = names ?? rnd.pick([['click', 'accent'], ['kick', 'shaker', 'brush', 'shaker'], ['click'], ['kick', 'brush']]), step = rnd.range(0.2, 0.8);
+    for (let t = rnd() * step, k = 0; t < x.length / rate; t += step, k++) { const b = kit[set[k % set.length]], s = Math.floor(t * rate); for (let i = 0; i < b.length && s + i < x.length; i++) x[s + i] += g * b[i]; }
+    return x;
+  },
   // ---- the four below are never used for tuning
   deskEcho(x, rate, rnd, { ms = rnd.range(0.6, 3), g = rnd.range(0.5, 0.85) } = {}) { const d = Math.round(rate * ms / 1000); return x.map((v, i) => v + g * (x[i - d] ?? 0)); },
   phoneBand(x, rate) { x = Float32Array.from(x); for (let k = 0; k < 2; k++) { filter(x, rate, 'hp', 280); filter(x, rate, 'lp', 3400); } return x; },
@@ -169,8 +178,9 @@ export const damage = {
 };
 
 /** A random mix of the damages used for tuning, then a random recording level. */
-export function damageRandomly(x, rate, rnd) {
+export function damageRandomly(x, rate, rnd, { drums = false } = {}) {
   const has = p => rnd() < p;
+  if (drums && has(0.4)) x = damage.appDrums(x, rate, rnd);
   if (has(0.75)) x = damage.smallSpeaker(x, rate, rnd);
   if (has(0.7)) x = damage.room(x, rate, rnd);
   if (has(0.15)) x = damage.knocks(x, rate, rnd, { count: rnd.int(1, 3) });
