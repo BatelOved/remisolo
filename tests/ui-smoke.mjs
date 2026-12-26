@@ -74,17 +74,17 @@ await page.goto(base); await ready();
 const loaded = bytes;
 where.now = 'welcome';
 if (!await page.locator('[data-screen=welcome]').count()) bad('the first visit does not start with the welcome');
-if (!only) {
+if (!only || only === 'first') {
   await page.click('text=Begin'); await page.click('.pick >> nth=0'); await page.click('text=With the keys on the screen'); await page.click('text=Start the first lesson');
   await page.waitForSelector('[data-screen=lesson]');
   // The whole first lesson, with the on-screen keys.
   where.now = 'first lesson';
-  await page.evaluate(async () => {
+  const took = await page.evaluate(async () => {
     const wait = ms => new Promise(r => setTimeout(r, ms)), el = s => document.querySelector(s), byText = t => [...document.querySelectorAll('.stage button')].find(b => b.textContent.trim().startsWith(t) && b.offsetParent);
     const t0 = performance.now();
     while (performance.now() - t0 < 90000) {
       if (el('[data-screen=results]')) { byText('Next').click(); await wait(300); if (!el('[data-screen=lesson]')) throw new Error('did not return to the lesson'); }
-      if (el('.task h1')?.textContent === 'Lesson done') return;
+      if (el('.task h1')?.textContent === 'Lesson done') return Math.round((performance.now() - t0) / 1000);
       const ask = el('.ask em')?.textContent;
       if (ask) { const m = [60, 62, 64].find(m => remisolo.note(m) === ask); remisolo.input.press(m); remisolo.input.release(m); await wait(820); continue; }
       const hints = [...document.querySelectorAll('.piano .hint, .piano .hintl')].map(k => Number(k.dataset.m));
@@ -94,6 +94,7 @@ if (!only) {
     }
     throw new Error(`the first lesson did not finish: ${el('.stage').textContent.slice(0, 200)}`);
   }).catch(e => bad(e.message));
+  console.log(`first lesson: ${took} s`);
   where.now = 'after first lesson';
   const p = await page.evaluate(() => { const c = remisolo.coach.progress(); return { lessons: c.totals.lessonsDone, songs: c.totals.songsPlayed, minutes: remisolo.coach.today().activeMs }; });
   if (p.lessons !== 1 || p.songs !== 1 || !(p.minutes > 3000)) bad(`progress was not kept: ${JSON.stringify(p)}`);

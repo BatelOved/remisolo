@@ -43,6 +43,7 @@ export function createStage(ctx, scope, cfg) {
   const others = () => version.hands.filter(x => !opts.hands.includes(x));
 
   // ---------- drawing ----------
+  let hinted = '';
   function layout() {
     const box = sheet.getBoundingClientRect();
     const w = Math.max(320, box.width || 1100), sp = cfg.sp ?? (w < 900 ? 9.5 : version.hands.length > 1 ? 11 : 12.5);
@@ -61,7 +62,7 @@ export function createStage(ctx, scope, cfg) {
     lastSystem = -1;
     for (const [id, v] of painted) paintNote(id, v);
     drawPiano(); if (falling) drawLanes();
-    place(shown, true);
+    place(shown, true); hinted = ''; showNext();   // the new keyboard starts dark
     cfg.onLayout?.(eng, content);
   }
   function shadeLoop() {
@@ -129,7 +130,6 @@ export function createStage(ctx, scope, cfg) {
     piano?.clear();
   }
   /** Lights the keys that come next. */
-  let hinted = '';
   function showNext(notes) {
     if (!piano) return;
     const list = notes ?? nextGroup();
