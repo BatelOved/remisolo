@@ -1,11 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { headline, factText, direction, hoursText, freshTitle, bestRound, playedTempo, replayTimeline, looksWaited, barsWord } from '../js/ui/words.js';
+import { headline, factText, unsureText, direction, hoursText, freshTitle, bestRound, playedTempo, replayTimeline, looksWaited, barsWord } from '../js/ui/words.js';
 import { checkReport, rowOk } from '../js/ui/pianocheck.js';
 import { engrave } from '../js/ui/engrave.js';
 import { parseVersion } from '../js/core/notation.js';
 
 const NAMES = { 60: 'Do', 62: 'Re', 64: 'Mi', 65: 'Fa', 67: 'Sol' }, o = { num: b => b + 1, note: m => NAMES[m] ?? 'Do' };
+test('a weak bar without a certain fact still says what happened', () => {
+  const notes = [{ bar: 3, verdict: 'missed' }, { bar: 4, verdict: 'correct' }], num = b => b + 1;
+  assert.equal(unsureText(notes, { from: 3, to: 3 }, num), 'Bar 4: one note did not reach me.');
+  assert.equal(unsureText(notes, { from: 4, to: 4 }, num), 'Bar 5: play this once more, slowly.');
+});
 test('the headline follows the score and gives no praise for a bad or unheard run', () => {
   const at = (score, heard = 100) => headline({ score, heard });
   assert.equal(new Set([96, 88, 72, 55, 30, 5].map(s => at(s))).size, 6);

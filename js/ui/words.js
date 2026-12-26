@@ -36,6 +36,12 @@ export function factText(f, { num, note, both = false }) {
   return say(n > 1 ? `${n} extra keys.` : 'an extra key.');
 }
 
+/** For a bar that needs work when no single fact is certain. perNote: judge.result().perNote; w: { from, to } bar indices */
+export function unsureText(perNote, w, num) {
+  const n = perNote.filter(x => x.bar >= w.from && x.bar <= w.to && x.verdict === 'missed').length;
+  return n ? `${cap(barsWord(num(w.from), num(w.to)))}: ${n === 1 ? 'one note' : `${n} notes`} did not reach me.` : `${cap(barsWord(num(w.from), num(w.to)))}: play this once more, slowly.`;
+}
+
 /** Where the wanted key lies, seen from the key that was played: "one key to the left". */
 export function direction(played, wanted) {
   if (played === wanted) return '';

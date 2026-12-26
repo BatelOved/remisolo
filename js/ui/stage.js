@@ -120,7 +120,9 @@ export function createStage(ctx, scope, cfg) {
         const room = sheet.clientHeight, off = content.offsetTop || 0; let last = system;
         while (eng.systems[last + 1] && eng.systems[last + 1].y + eng.systems[last + 1].height - s.y <= room - 2) last++;
         const spare = room - (eng.systems[last].y + eng.systems[last].height - s.y), end = Math.max(0, sheet.scrollHeight - room);
-        const top = Math.max(0, Math.min(end, s.y + off - Math.min(spare / 2, last > system ? 24 : spare * 0.4)));
+        const now = sheet.scrollTop, ahead = eng.systems[Math.min(system + 1, eng.systems.length - 1)];
+        // The page stays still as long as this line and the next one are in sight.
+        const top = !jump && s.y + off >= now - 1 && ahead.y + ahead.height + off <= now + room ? now : Math.max(0, Math.min(end, s.y + off - Math.min(spare / 2, last > system ? 24 : spare * 0.4)));
         sheet.scrollTo({ top, behavior: jump || reducedMotion() ? 'auto' : 'smooth' });
         content.querySelectorAll('.sy').forEach((g, i) => { const v = eng.systems[i], y = v.y + off; g.classList.toggle('cut', i !== system && y + v.height > top + 4 && y < top + room - 4 && (y < top - 3 || y + v.height > top + room + 3)); });
       }

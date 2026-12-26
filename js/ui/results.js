@@ -9,7 +9,7 @@ import { parseVersion } from '../core/notation.js';
 import { versionName } from './songs.js';
 import { problemOf } from './listen.js';
 import { soundCheck } from './soundcheck.js';
-import { headline, factText, barsWord } from './words.js';
+import { headline, factText, unsureText, barsWord } from './words.js';
 
 const FACT = { wrong: ['cross', 'bad'], missed: ['ring', 'bad'], early: ['early', 'near'], late: ['late', 'near'], extra: ['plus', 'bad'] };
 /** Neighboring weak bars become one stretch of at most four bars. */
@@ -50,9 +50,9 @@ export function screen(ctx, el, scope, p) {
   const praise = steady ? `Every bar is steady. ${looped ? 'Now put it back into the song.' : info.mode === 'wait' ? 'Now try it in time.' : info.tempoPct < 100 ? 'Ready for a little more speed?' : idx >= 0 && idx < versions.length - 1 ? `The ${versionName(versions[idx + 1]).toLowerCase()} version is waiting when you want it.` : 'This one is yours.'}`
     : r.score >= 85 ? 'Nearly every bar is steady. Once more, and it sits.' : r.score >= 70 ? 'No single bar stands out. Play it once more, a little slower.' : r.score >= 25 ? 'Take it slower, or let the song wait for you. Both make it easier.' : 'Listen to it first, then let the song wait for you.';
   const bar = b => {
-    const mine = (r.perNote ?? []).filter(n => n.bar === b.bar), bad = mine.some(n => n.verdict === 'wrong' || n.verdict === 'missed'), near = mine.find(n => n.verdict === 'early' || n.verdict === 'late')?.verdict;
-    const cls = b.score == null ? '' : (r.weakBars ?? []).includes(b.bar) ? 'w' : b.score >= 85 ? 'g' : 'h', says = [b.score ?? 'not heard clearly', bad ? 'wrong or missed notes' : null, near ? `a little ${near}` : null].filter(v => v != null).join(', ');
-    return h('button', { type: 'button', class: cls, 'aria-label': `Bar ${num(b.bar) || 'zero, the start'}: ${says}. Practice from here.`, onclick: () => loop({ from: b.bar, to: Math.min(version.bars - 1, b.bar + 1) }) }, h('span.why', bad ? h('i.bad', icon('cross', 15)) : null, near ? h('i.near', icon(near, 19)) : null), String(num(b.bar) || '•'));
+    const mine = (r.perNote ?? []).filter(n => n.bar === b.bar), bad = mine.some(n => n.verdict === 'wrong') ? 'cross' : mine.some(n => n.verdict === 'missed') ? 'ring' : null, near = mine.find(n => n.verdict === 'early' || n.verdict === 'late')?.verdict;
+    const cls = b.score == null ? '' : (r.weakBars ?? []).includes(b.bar) ? 'w' : b.score >= 85 ? 'g' : 'h', says = [b.score ?? 'not heard clearly', bad ? bad === 'cross' ? 'wrong notes' : 'missed notes' : null, near ? `a little ${near}` : null].filter(v => v != null).join(', ');
+    return h('button', { type: 'button', class: cls, 'aria-label': `Bar ${num(b.bar) || 'zero, the start'}: ${says}. Practice from here.`, onclick: () => loop({ from: b.bar, to: Math.min(version.bars - 1, b.bar + 1) }) }, h('span.why', bad ? h('i.bad', icon(bad, 15)) : null, near ? h('i.near', icon(near, 19)) : null), String(num(b.bar) || '•'));
   };
   const main = looped ? btn('Now the whole song', () => open({ ...whole, loop: null }), { icon: 'play', kind: 'gold' })
     : first ? btn(`Practice ${name({ from: first.from, to: Math.min(first.to, first.from + 3) })}`, () => loop(first), { icon: 'loop', kind: 'gold' })
@@ -68,7 +68,7 @@ export function screen(ctx, el, scope, p) {
     h('section.r',
       h('div.col.g16', measure('Notes', r.pitch), r.timing == null ? h('div.measure', h('span', 'Timing'), h('span.mute', { style: { font: '500 16px var(--body)', 'grid-column': 'span 2', 'text-align': 'left' } }, 'Not measured while the song waits for you')) : measure('Timing', r.timing), r.heard < 100 ? h('p.mute', `${r.heard}% of the notes were heard clearly. Unclear ones never lower your score.`) : null),
       facts.length ? h('div', h('h2.d3', { style: { 'margin-bottom': '10px' } }, 'What to look at'), h('div.factlist', facts.map(f => h('button.fact', { type: 'button', onclick: () => loop({ from: f.bars[0], to: f.bars[1] }) }, h('span', { style: { color: `var(--${FACT[f.type][1]})` } }, icon(FACT[f.type][0], 28)), h('span', factText(f, { num, both, note: m => spelled(m, f) })), h('span.go', icon('loop', 20), 'Practice')))))
-        : weak.length ? h('div.col', { style: { gap: '10px' } }, h('h2.d3', weak.length === 1 ? 'One place to practice' : 'Places to practice'), h('div.row.wrap', weak.slice(0, 4).map(w => btn(`Practice ${name(w)}`, () => loop(w), { icon: 'loop', kind: 'soft' })))) : h('p.big', praise),
+        : weak.length ? h('div.col', { style: { gap: '10px' } }, h('h2.d3', weak.length === 1 ? 'One place to practice' : 'Places to practice'), h('div.factlist', weak.slice(0, 3).map(w => h('button.fact', { type: 'button', onclick: () => loop(w) }, h('span', { style: { color: 'var(--mute)' } }, icon('unsure', 28)), h('span', unsureText(r.perNote ?? [], w, num)), h('span.go', icon('loop', 20), 'Practice'))))) : h('p.big', praise),
       h('div', h('h2.d3', { style: { 'margin-bottom': '12px' } }, 'Bar by bar'), h('div.barmap', (r.perBar ?? []).map(bar))),
       h('div.row.wrap', { style: { 'margin-top': 'auto' } }, main, btn(looped ? 'Loop it again' : 'Play again', again, { icon: 'restart', kind: main ? 'line' : 'gold' }), replayBtn),
       foot)));

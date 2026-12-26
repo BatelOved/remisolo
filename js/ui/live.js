@@ -46,11 +46,13 @@ export function screen(ctx, el, scope, params) {
     }
   });
   const { opts } = stage;
+  /** A song played inside a lesson also counts for that song in today's plan. */
+  const counted = () => (params.lesson && !warm ? ctx.coach.today().plan.find(i => i.kind === 'song' && !i.done && i.target?.songId === piece.id)?.id : null) ?? params.planId;
   const results = (result, take, info, recordId) => ctx.go('results', { songId: warm ? null : piece.id, warmupId: warm ? piece.id : null, versionId, result, take, info, recordId, planId: params.planId, lesson: params.lesson, whole: opts.loop ? params.whole ?? { tempoPct: 100, wait: false } : null, before: opts.loop ? params.before ?? (passes.length > 1 ? passes[0].score : null) : null }, { replace: true });
   const stageWanted = () => { const list = version.notes.filter(n => opts.hands.includes(n.hand) && Math.abs(n.start - stage.position) < 0.02).map(n => ctx.note(n.midi)); return list.join(' and ') || 'the next note'; };
   function save(result, info, take, partial) {
     try {
-      return ctx.coach.record({ type: warm ? 'warmup' : 'song', ...(warm ? { warmupId: piece.id } : { songId: piece.id }), versionId, mode: 'live', hands: info.hands, tempoPct: info.tempoPct, result, loop: info.loop ?? undefined, partial: partial || undefined, source: ctx.input.status?.source, planId: params.planId, ...(take.length && !partial && !warm ? { take: { notes: take, tempoPct: info.tempoPct, mode: info.mode } } : {}) });
+      return ctx.coach.record({ type: warm ? 'warmup' : 'song', ...(warm ? { warmupId: piece.id } : { songId: piece.id }), versionId, mode: 'live', hands: info.hands, tempoPct: info.tempoPct, result, loop: info.loop ?? undefined, partial: partial || undefined, source: ctx.input.status?.source, planId: partial || info.loop ? params.planId : counted(), ...(take.length && !partial && !warm ? { take: { notes: take, tempoPct: info.tempoPct, mode: info.mode } } : {}) });
     } catch (e) { console.error(e); return null; }
   }
   const setOpt = patch => { stage.set(patch); const keep = {}; for (const k of ['mode', 'band', 'click', 'otherHand', 'names', 'fingers', 'falling', 'piano', 'speedUp']) if (k in patch) keep[k] = patch[k]; if (Object.keys(keep).length) ctx.set({ live: { ...(ctx.settings.live ?? {}), ...keep } }); refresh(); };

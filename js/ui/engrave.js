@@ -249,7 +249,7 @@ export function engrave(version, options = {}) {
 
   const out = [], systems = [], notes = new Map(), events = new Map();
   const px = v => f(v * sp);
-  const nameSize = Math.max(1.42, 16 / sp), barSize = Math.max(1.25, 15 / sp);   // never smaller than what can be read from the music stand
+  const nameSize = Math.max(1.42, 16 / sp), barSize = Math.max(1.25, 16 / sp);   // never smaller than what can be read from the music stand
   const hair = Math.max(1, Math.round(sp * 0.115)); // staff lines land on whole pixels so they stay crisp
   const glyph = (name, x, y, cls = '', scale = 1) => `<path${cls ? ` class="${cls}"` : ''} transform="translate(${px(x)} ${px(y)}) scale(${f(sp * scale)})" d="${GLYPHS[name].d}"/>`;
   const rect = (x, y, w, h, cls) => `<rect class="${cls}" x="${px(x)}" y="${px(y)}" width="${px(w)}" height="${px(h)}"/>`;

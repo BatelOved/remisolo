@@ -104,6 +104,8 @@ if (!only || only === 'first') {
   console.log(`first lesson: ${took} s`);
   where.now = 'after first lesson';
   const p = await page.evaluate(() => { const c = remisolo.coach.progress(); return { lessons: c.totals.lessonsDone, songs: c.totals.songsPlayed, minutes: remisolo.coach.today().activeMs }; });
+  const same = await page.evaluate(() => { const c = remisolo.coach, played = new Set(remisolo.music.lessons[0].steps.map(s => s.songId).filter(Boolean)); return c.today().plan.filter(i => i.kind === 'song' && played.has(i.target.songId)).map(i => i.done); });
+  if (same.includes(false)) bad('a song played inside the lesson is still open in the plan');
   if (p.lessons !== 1 || p.songs !== 1 || !(p.minutes > 3000)) bad(`progress was not kept: ${JSON.stringify(p)}`);
   await quiet();
 
