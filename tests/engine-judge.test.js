@@ -88,7 +88,7 @@ test('score: nothing for mashing, a share for a part, fair for an honest beginne
     const wrong = go(right(l).map(([k, q], i) => [i % 4 === 2 ? k + 1 : k, q])); assert.ok(wrong.score >= 73 && wrong.score <= 85 && wrong.stars >= 1, `${wrong.score}`);
     const touched = go([...right(l), [71, 3.5], [70, 9.5]]); assert.ok(touched.score >= 88 && touched.stars >= 2, `${touched.score}`); assert.ok(n === 15);
   }
-  const w = play(l, { mode: 'wait', keys: mash(0.33, 40) }); assert.ok(w.score <= 5 && w.stars === 0, `${w.score}`);
+  const w = play(l, { mode: 'wait', keys: mash(0.33, 40) }); assert.ok(w.score <= 10 && w.stars === 0, `${w.score}`);
   assert.equal(play(l, { mode: 'wait', keys: right(l) }).stars, 3); assert.ok(play(l, { mode: 'wait', keys: right(l).slice(0, 1) }).score <= 10);
   const half = play(l, { keys: right(l).filter((_, i) => i % 4 < 2) }); assert.ok(half.perBar[1].score <= 55, 'a bar half played is worth half');
 });

@@ -1,5 +1,7 @@
 // The microphone. Opens only when asked, and closes completely: track stopped, audio engine closed, samples wiped.
 // Sound is examined in memory as it arrives and dropped. It is never stored or sent.
+import { createClock } from '../audio/clock.js';
+
 export function createMic({ nav, AudioCtx, Worklet, now, makeDetector, onEvents, onState }) {
   let token = 0, live = null, opening = null, starting = null;
 
@@ -37,16 +39,15 @@ export function createMic({ nav, AudioCtx, Worklet, now, makeDetector, onEvents,
       s.mute = s.ctx.createGain(); s.mute.gain.value = 0; s.mute.connect(s.ctx.destination);
       const feed = (t, x) => {
         if (live !== s) return;
-        const end = t + x.length / s.ctx.sampleRate, lag = now() - end * 1000;
-        s.map = s.map === undefined ? lag : Math.min(s.map + 0.01, lag);   // sound clock to page clock, ignoring late deliveries
+        s.clock.sample(t + x.length / s.ctx.sampleRate);
         s.start ??= t; s.tap?.(t, x);
         const lost = t - (s.start + s.fed / s.ctx.sampleRate); if (lost > 0.02) s.start += lost;
         s.fed += x.length;
         const ev = s.detector.push(x);
-        if (ev.length) onEvents(ev.map(e => ({ ...e, time: (s.start + e.time) * 1000 + s.map })));
+        if (ev.length) onEvents(ev.map(e => ({ ...e, time: s.clock.toPage(s.start + e.time) })));
         s.watch?.(x);
       };
-      s.fed = 0;
+      s.fed = 0; s.clock = createClock({ read: () => s.ctx?.currentTime ?? 0, now });   // strikes are timed by the sound itself, not by when it was delivered
       let node = null;
       if (s.ctx.audioWorklet) {
         try {
@@ -59,7 +60,7 @@ export function createMic({ nav, AudioCtx, Worklet, now, makeDetector, onEvents,
       }
       if (!node) {
         node = s.ctx.createScriptProcessor(1024, 1, 1);
-        node.onaudioprocess = e => feed(e.playbackTime ?? s.ctx.currentTime, Float32Array.from(e.inputBuffer.getChannelData(0)));
+        node.onaudioprocess = e => feed((e.playbackTime ?? s.ctx.currentTime) - 2 * e.inputBuffer.getChannelData(0).length / s.ctx.sampleRate, Float32Array.from(e.inputBuffer.getChannelData(0)));
       }
       s.node = node; s.source.connect(node); node.connect(s.mute);
       for (const t of s.stream.getTracks()) { t.onended = () => { if (live === s) close('interrupted'); }; t.onmute = () => { if (live === s) close('interrupted'); }; }

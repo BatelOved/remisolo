@@ -1,5 +1,6 @@
 // All sound the app makes: the sampled piano, the metronome, the backing band and the player that keeps time.
 import { createTransport } from './transport.js';
+import { createClock } from './clock.js';
 import { writeBand } from './band.js';
 import { makeKit, makeRoom, makeLoop } from './kit.js';
 
@@ -12,7 +13,7 @@ const ROOT = new URL('../../assets/sounds/', import.meta.url);
 export function createAudio({ env = globalThis } = {}) {
   const Ctx = env.AudioContext ?? env.webkitAudioContext, nav = env.navigator, doc = env.document;
   const pageNow = () => env.performance.now();
-  let ctx = null, out = null, volume = 1, wanted = false, lag = null;
+  let ctx = null, out = null, volume = 1, wanted = false;
   const files = new Map(), buffers = {}, voices = new Set(), players = new Set(), ringing = [];
 
   // ---- engine and iPad rules: sound may only start from a tap, and must be woken again after a call or another app
@@ -26,7 +27,7 @@ export function createAudio({ env = globalThis } = {}) {
     room.normalize = false; room.buffer = b; wet.gain.value = 0.16;
     dry.connect(master); dry.connect(room); band.connect(master); band.connect(room); room.connect(wet); wet.connect(master); master.connect(squash); squash.connect(ctx.destination);
     out = { master, piano: dry, band };
-    ctx.onstatechange = () => { lag = null; };
+    ctx.onstatechange = () => pair.reset();
     return ctx;
   }
   const wake = () => { if (ctx && wanted && ctx.state !== 'running' && ctx.state !== 'closed' && !doc?.hidden) { try { Promise.resolve(ctx.resume()).catch(() => {}); } catch {} } };
@@ -34,13 +35,12 @@ export function createAudio({ env = globalThis } = {}) {
   for (const t of ['pointerup', 'touchend', 'keydown']) doc?.addEventListener?.(t, wake, { passive: true, capture: true });   // any tap wakes sound after an interruption
   env.addEventListener?.('pageshow', wake);
 
-  /** Audio clock (seconds) for a page time (milliseconds). Smooth, although the audio clock itself moves in small jumps. */
-  function clock(at = pageNow()) {
+  /** Audio clock (seconds) for a page time (milliseconds), now or a moment ago. Follows every drift and pause of the audio clock. */
+  const pair = createClock({ read: () => ctx.currentTime, now: pageNow });
+  function clock(at) {
     if (!ctx) return 0;
-    const now = pageNow(), raw = ctx.currentTime, l = now / 1000 - raw;
-    if (lag === null || Math.abs(l - lag) > 0.15) lag = l; else lag = Math.min(lag + 0.00002, l);
-    if (ctx.state !== 'running') return raw + Math.min(0, (at - now) / 1000);
-    return Math.min(at / 1000 - lag, raw + 0.12);
+    if (ctx.state !== 'running') return ctx.currentTime + (at === undefined ? 0 : Math.min(0, (at - pageNow()) / 1000));
+    return pair.toSound(at);
   }
 
   // ---- loading
@@ -162,7 +162,7 @@ export function createAudio({ env = globalThis } = {}) {
       }
       const before = move.placeOf(Math.max(0, told)).lap, place = move.placeOf(here);
       if (here > told) {
-        move.between(beats, told, here + 1e-9, (b, run) => { const x = { position: b.q, bar: barOf(b.q), time: (move.timeOf(run) + (lag ?? 0)) * 1000 }; fire('beat', x); if (b.down) fire('bar', x); });
+        move.between(beats, told, here + 1e-9, (b, run) => { const x = { position: b.q, bar: barOf(b.q), time: pair.toPage(move.timeOf(run)) }; fire('beat', x); if (b.down) fire('bar', x); });
         told = here;
         for (let n = before + 1; n <= place.lap; n++) { if (dead || state !== 'playing') return; fire('loop', { round: n }); }
       }
