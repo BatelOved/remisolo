@@ -2,9 +2,10 @@
 import { h, fill, createScope } from './dom.js';
 import { icon } from './icons.js';
 import { btn, dialog } from './widgets.js';
+import { PROBLEM } from './listen.js';
 
 const WHERE = { 60: 'It is in the middle of the piano, left of a group of two black keys.', 67: 'Four white keys further to the right.', 52: 'Now to the left: the second white key right of the lower {C3}.', 72: 'And now the next {C5}, to the right of the middle.' };
-/** Runs the check inside `box`. Resolves with the result, or null when it failed or was stopped. */
+/** Runs the check inside `box`. Resolves with { ok: true, ...result }, { ok: false, problem } or null when it was stopped. */
 export async function runCheck(ctx, box, scope) {
   const bar = h('i', { style: { transform: 'scaleX(.05)' } }), title = h('h2.d2', 'One moment'), text = h('p.big', { style: { 'min-height': '3em' } }, 'The iPad may ask for permission to use the microphone. Choose Allow.');
   fill(box, h('div.row', { style: { gap: '18px' } }, h('div', { style: { width: '64px', height: '76px', background: 'var(--gold)', color: '#16161A', 'border-radius': '4px 4px 14px 14px', 'border-top': '7px solid #16161A', display: 'grid', 'place-items': 'center', flex: 'none' } }, icon('mic', 30)), title), text, h('div.bar', { style: { height: '14px' } }, bar));
@@ -21,23 +22,28 @@ export async function runCheck(ctx, box, scope) {
     const r = await ctx.input.calibrate(onStep);
     if (scope.closed) return null;
     const st = ctx.input.status ?? {};
-    if (!r || r.ok === false || st.problem === 'refused' || st.problem === 'unsupported') throw Object.assign(new Error('no microphone'), { code: st.problem });
+    if (!r || r.ok === false) return { ok: false, problem: st.problem ?? null };
     const patch = { checkedAt: Date.now() };
     if (Number.isFinite(r.offsetMs)) patch.micOffsetMs = Math.max(-200, Math.min(500, Math.round(r.offsetMs)));
     if (Number.isFinite(r.tuningCents)) patch.tuningCents = Math.max(-100, Math.min(100, Math.round(r.tuningCents)));
     ctx.set(patch);
     bar.style.transform = 'scaleX(1)';
-    return r;
-  } catch (e) { if (!scope.closed) console.info('Sound check stopped:', e?.message ?? e); return null; }
+    return { ...r, ok: true };
+  } catch (e) {
+    if (scope.closed) return null;
+    // Read the reason now: closing the microphone clears it.
+    return { ok: false, problem: ctx.input.status?.problem ?? (PROBLEM[e?.code] ? e.code : null) };
+  }
 }
 export const soundCheck = ctx => dialog((close, scope) => {
   const box = h('div.col.g16'), acts = h('div.acts');
   scope.defer(() => { ctx.input.cancelCalibrate?.(); ctx.input.stopListening(); });
   const go = async () => {
     fill(acts, btn('Stop', () => close(null), { kind: 'soft' }));
-    const r = await runCheck(ctx, box, scope); ctx.input.stopListening(); if (scope.closed) return;
-    fill(box, h('h2.d2', r ? 'Remisolo knows your piano' : 'That didn’t work'), h('p.big', r ? (r.noise > 0.03 ? 'The room is rather noisy, so an unclear note may slip through now and then.' : 'The notes came through clearly. The microphone is off again.') : ctx.input.status?.problem === 'refused' ? 'The microphone is blocked. Allow it in the iPad’s Settings under the browser’s name, then try again.' : 'The notes were not clear enough. Bring the iPad closer, check that no headphones are in the piano, and try again.'));
-    fill(acts, r ? btn('Done', () => close(r), { kind: 'gold' }) : [btn('Try again', go, { icon: 'restart', kind: 'gold' }), btn('Close', () => close(null), { kind: 'soft' })]);
+    const r = await runCheck(ctx, box, scope); ctx.input.stopListening(); if (scope.closed || !r) return;
+    const x = PROBLEM[r.problem];
+    fill(box, h('h2.d2', r.ok ? 'Remisolo knows your piano' : x?.title ?? 'That didn’t work'), h('p.big', r.ok ? (r.noise > 0.03 ? 'The room is rather noisy, so an unclear note may slip through now and then.' : 'The notes came through clearly. The microphone is off again.') : x ? x.text : 'The notes were not clear enough. Bring the iPad closer, check that no headphones are in the piano, and try again.'));
+    fill(acts, r.ok ? btn('Done', () => close(r), { kind: 'gold' }) : [btn('Try again', go, { icon: 'restart', kind: 'gold' }), btn('Close', () => close(null), { kind: 'soft' })]);
   };
   go();
   return [box, acts];

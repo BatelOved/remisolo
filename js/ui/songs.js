@@ -21,7 +21,7 @@ export function incipit(song, versionId, { bars = 4, sp = 6.4, width } = {}) {
 export function screen(ctx, el, scope) {
   const p = ctx.coach.progress(), fav = new Set(ctx.settings.favourites ?? []), top = p.level ?? 1;
   const list = h('div', { role: 'list' }), count = h('p.mute');
-  const filters = [['all', 'All'], ['now', 'Right for you'], ['new', 'Not played yet'], ['fav', 'Favourites'], ['both', 'Both hands'], ['known', 'Learned']];
+  const filters = [['all', 'All'], ['now', 'Right for you'], ['new', 'Not played yet'], ['fav', 'Favorites'], ['both', 'Both hands'], ['known', 'Learned']];
   const chips = filters.map(([id, t]) => h('button.chip', { type: 'button', 'aria-pressed': String(view.filter === id), onclick: () => { view.filter = id; chips.forEach((c, i) => c.setAttribute('aria-pressed', String(filters[i][0] === id))); view.top = 0; draw(); } }, id === 'fav' ? icon('heart', 18) : null, t));
   const plain = s => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
   const search = h('input.search', { type: 'search', placeholder: 'Find a song', 'aria-label': 'Find a song', value: view.q, oninput: () => { view.q = search.value; draw(); } });
@@ -41,8 +41,8 @@ export function screen(ctx, el, scope) {
       const b = best(s.id);
       return h('button.songrow', { type: 'button', role: 'listitem', onclick: () => ctx.go('song', { songId: s.id }) },
         h('span', h('span.t.row.g8', s.title, fav.has(s.id) ? icon('heart', 17) : null), h('span.c', { style: { display: 'block' } }, s.composer, s.versionOrder.length > 1 ? `, ${s.versionOrder.length} versions` : '')),
-        inc, h('span', level(s.level), h('small.mute', { style: { display: 'block', 'font-size': '13.5px', 'margin-top': '3px' } }, `Level ${s.level}`)), h('span.best', p.scores[s.id] ? [h('b', String(b)), h('br'), stars(starsOf(s.id), 20)] : h('span.mute', { style: { 'font-size': '15px' } }, 'New')));
-    }) : h('p.empty', view.filter === 'fav' ? 'No favourites yet. Open a song and tap the heart; it will come back in your daily plan.' : view.filter === 'known' ? 'Songs appear here once you have two stars.' : 'Nothing matches. Try another word or filter.'));
+        inc, h('span', level(s.level), h('small.mute', { style: { display: 'block', 'font-size': '15px', 'margin-top': '3px' } }, `Level ${s.level}`)), h('span.best', p.scores[s.id] ? [h('b', String(b)), h('br'), stars(starsOf(s.id), 20)] : h('span.mute', { style: { 'font-size': '16px' } }, 'New')));
+    }) : h('p.empty', view.filter === 'fav' ? 'No favorites yet. Open a song and tap the heart; it will come back in your daily plan.' : view.filter === 'known' ? 'Songs appear here once you have two stars.' : 'Nothing matches. Try another word or filter.'));
   }
   add(el, ctx, search, chips, count, list);
   draw(); el.scrollTop = view.top;
@@ -54,7 +54,7 @@ export function song(ctx, el, scope, { songId, versionId, resume }) {
   let v = versionId ?? resume?.versionId ?? mine.at(-1)?.versionId ?? s.versionOrder[0];
   if (!s.versions[v]) v = s.versionOrder[0];
   let fav = (ctx.settings.favourites ?? []).includes(songId);
-  const heart = ib('heart', 'Favourite', () => { fav = ctx.coach.toggleFavourite ? ctx.coach.toggleFavourite(songId) : !fav; heart.setAttribute('aria-pressed', String(fav)); heart.classList.toggle('soft', !fav); }, { pressed: fav, kind: '' });
+  const heart = ib('heart', 'Favorite', () => { fav = ctx.coach.toggleFavourite ? ctx.coach.toggleFavourite(songId) : !fav; heart.setAttribute('aria-pressed', String(fav)); heart.classList.toggle('soft', !fav); }, { pressed: fav, kind: '' });
   heart.style.background = '#16161A'; const paintHeart = () => { heart.style.color = fav ? 'var(--gold)' : '#fff'; }; paintHeart(); heart.addEventListener('click', paintHeart);
   const paper = h('div.paper'), facts = h('p', { style: { 'font-weight': 600 } }), history = h('div');
   const vers = h('div.vers', { role: 'group', 'aria-label': 'Version' }, s.versionOrder.map(id => h('button', { type: 'button', 'aria-pressed': 'false', onclick: () => { v = id; draw(); } }, h('b', versionName(id)), h('small', ctx.tx(s.versions[id].about) || (s.versions[id].R && s.versions[id].L ? 'Both hands' : s.versions[id].R ? 'Right hand' : 'Left hand')))));
@@ -76,7 +76,7 @@ export function song(ctx, el, scope, { songId, versionId, resume }) {
       s.versionOrder.length > 1 ? h('div', h('h2.d3', { style: { 'margin-bottom': '12px' } }, 'Version'), vers) : null,
       history,
       h('button.mode.live', { type: 'button', onclick: () => ctx.go('live', { songId, versionId: v }) }, h('h2.d2', 'Play live'), h('span.go', icon('play', 30)), h('p', 'Remisolo listens, shows every note as you play it and gives you a score. A mistake never stops the song.')),
-      h('button.mode.sheetm', { type: 'button', onclick: () => ctx.go('sheet', { songId, versionId: v }) }, h('h2.d2', 'Practise alone'), h('span.go', icon('book', 28)), h('p', 'Just the sheet music. The microphone is off, nothing is judged and there is no score.')),
+      h('button.mode.sheetm', { type: 'button', onclick: () => ctx.go('sheet', { songId, versionId: v }) }, h('h2.d2', 'Practice alone'), h('span.go', icon('book', 28)), h('p', 'Just the sheet music. The microphone is off, nothing is judged and there is no score.')),
       h('div.row.wrap', btn('Listen to it', () => ctx.go('live', { songId, versionId: v, demo: true }), { icon: 'ear', kind: 'soft' }), mine.some(r => r.hasTake) ? btn('Last replay', () => { const r = mine.filter(x => x.hasTake).at(-1); ctx.go('replay', { songId, versionId: r.versionId, takeId: r.id, hands: r.hands }); }, { icon: 'restart', kind: 'soft' }) : null))));
   draw();
 }

@@ -2,7 +2,7 @@
 import { h, fill, svg, clamp } from './dom.js';
 import { icon } from './icons.js';
 import { engrave } from './engrave.js';
-import { btn } from './widgets.js';
+import { btn, countKeys } from './widgets.js';
 import { parseVersion } from '../core/notation.js';
 
 /** options: pattern "q q h | ...", tempo, time, onDone({ok, total}) */
@@ -17,16 +17,16 @@ export function rhythmGame(ctx, scope, { pattern, tempo = 80, time = [4, 4], onD
   track.append(...marks, head); track.style.width = '100%';
   const cue = h('div.count');
   const pad = h('button.tapkey', { type: 'button', 'aria-label': 'Tap the rhythm here' }, 'Tap here, or play any key');
-  let run = null;
+  let run = null; const byEar = () => ctx.settings.listenWith !== 'screen' && ctx.input.status?.source !== 'cable';
   const idle = () => { fill(action, btn('Listen', () => go(true), { icon: 'ear', kind: 'soft' }), btn('Start', () => go(false), { icon: 'play', kind: 'gold' })); };
   function go(demo) {
     run?.close(); run = scope.child(); const mine = run; ctx.audio.unlock();
     if (!demo) ctx.listening.begin(run, { onBackground: stop });
     marks.forEach(m => m.className = ''); reply.textContent = demo ? 'Listen to the rhythm.' : 'Wait for the count, then play.'; reply.className = 'reply';
     fill(action, btn('Stop', stop, { icon: 'stop', kind: 'soft' }));
-    const p = ctx.audio.createPlayer(version, { tempo, hands: demo ? ['R'] : [], band: false, click: demo || ctx.settings.listenWith === 'screen' || ctx.input.status?.source === 'cable', loop: null, countIn: 1 }), hits = notes.map(() => null);   // with the microphone only the count-in clicks, so the app does not hear itself
+    const p = ctx.audio.createPlayer(version, { tempo, hands: demo ? ['R'] : [], band: false, click: demo || !byEar(), loop: null, countIn: 1, countInClick: demo || !byEar() }), hits = notes.map(() => null);   // with the microphone the count is only shown, so the app does not hear itself
     run.defer(() => { p.stop(); fill(cue); });
-    let extra = 0, last = -1, ended = false;
+    const unit = 4 / time[1] * (time[1] === 8 && time[0] % 3 === 0 && time[0] > 3 ? 3 : 1), total = Math.round(version.barLen / unit); let extra = 0, last = -1, ended = false;
     const tap = at => {
       if (demo || ended) return; onTouch?.();
       const q = p.timeToPosition(at), win = clamp(190 / beat, 0.22, 0.42);
@@ -47,11 +47,11 @@ export function rhythmGame(ctx, scope, { pattern, tempo = 80, time = [4, 4], onD
       fill(action, btn('Again', () => go(false), { icon: 'restart', kind: good ? 'soft' : 'gold' }), good ? btn('Next', () => onDone({ ok, total: notes.length }), { after: 'next', kind: 'gold' }) : btn('Move on', () => onDone({ ok, total: notes.length }), { kind: 'soft' }));
     };
     p.on('end', () => run === mine && end());
-    run.frame(() => { const q = p.position(); head.style.transform = `translate3d(${clamp(q / version.length, 0, 1) * track.clientWidth}px,0,0)`; const n = q < 0 ? Math.ceil(-q - 0.02) : 0; if (n !== last) { last = n; fill(cue, n > 0 ? h('span', String(n)) : null); } if (q > version.length + 0.6) end(); });
+    run.frame(() => { const q = p.position(); head.style.transform = `translate3d(${clamp(q / version.length, 0, 1) * track.clientWidth}px,0,0)`; const n = q < 0 ? Math.ceil(-q / unit - 0.02) : 0; if (n !== last) { last = n; fill(cue, n > 0 ? countKeys(Array.from({ length: total }, (_, i) => i + 1), total - n) : null); } if (q > version.length + 0.6) end(); });
     p.start();
   }
   function stop() { run?.close(); reply.textContent = ''; marks.forEach(m => m.className = ''); head.style.transform = ''; idle(); }
-  const el = h('div.task', { style: { position: 'relative' } }, h('p.big', 'Play this rhythm on any key'), h('div', { style: { width: `${width}px`, 'max-width': '100%' } }, music, track), reply, action, cue);
+  const el = h('div.task', { style: { position: 'relative' } }, h('p.big', 'Play this rhythm on any key'), h('div', { style: { width: `${width}px`, 'max-width': '100%' } }, music, track), cue, reply, action);
   idle();
   return { el, pad: h('div.keysbox.small', { style: { background: '#16161A', padding: '5px 3px 0' } }, pad) };
 }

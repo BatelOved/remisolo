@@ -75,14 +75,15 @@ export function lesson(ctx, el, scope, params) {
       const bar = h('div.transport'), say = h('div.reply', { role: 'status', style: { 'min-height': '40px', 'font-size': '18px', 'justify-content': 'flex-start' } });
       const stage = createStage(ctx, step, {
         version, sp: 13.5, maxWidth: Math.min(1100, 190 + version.bars * 270), engrave: { fill: true }, onTouch: touch, opts: { mode: 'wait', names: 'on', fingers: true, piano: true }, onState: draw,
-        onWrong: m => { if (stage.opts.mode === 'wait') { say.className = 'reply bad'; fill(say, icon('cross', 20), `That was ${ctx.note(m)}.`); } }, onVerdict: v => { if (v.verdict === 'correct') fill(say); },
-        onEnd: r => { tried++; for (const x of r.perNote) if (!['unsure', 'unplayed'].includes(x.verdict)) items.push({ midi: x.midi, clef: x.hand === 'L' ? 'bass' : 'treble', correct: ['correct', 'early', 'late'].includes(x.verdict), ms: 0 }); say.className = `reply ${r.score >= 70 ? 'ok' : ''}`; fill(say, r.score >= 70 ? icon('check', 22) : null, stage.opts.mode === 'wait' ? (r.score >= 90 ? 'Every note right. Now in time?' : 'You got through it. Once more, or carry on?') : r.score >= 85 ? 'Notes and rhythm, both there.' : r.score >= 60 ? 'Nearly there. Once more?' : 'Let it wait for you once more, then try again.'); if (stage.opts.mode === 'wait' && r.score >= 90) { stage.set({ mode: 'flow' }); mode.set('flow'); } draw(); }
+        onWrong: m => { if (stage.opts.mode === 'wait') { say.className = 'reply bad'; fill(say, icon('cross', 20), `That was ${ctx.note(m)}.`); } }, onProblem: problem => ctx.listening.help({ problem, resume: () => stage.resume() }),
+        onVerdict: (v, _, m) => { const near = v.verdict === 'early' || v.verdict === 'late', off = stage.opts.mode === 'flow' && (v.verdict === 'wrong' || v.verdict === 'extra'); say.className = `reply ${near ? 'near' : off ? 'bad' : ''}`; if (near) fill(say, icon(v.verdict, 24), `A little ${v.verdict}.`); else if (off) fill(say, icon('cross', 20), `That was ${ctx.note(m ?? v.midi)}.`); else if (v.verdict === 'correct') fill(say); },
+        onEnd: r => { tried++; for (const x of r.perNote) if (!['unsure', 'unplayed'].includes(x.verdict)) items.push({ midi: x.midi, clef: x.hand === 'L' ? 'bass' : 'treble', correct: ['correct', 'early', 'late'].includes(x.verdict), ms: 0 }); say.className = `reply ${r.score >= 70 ? 'ok' : ''}`; fill(say, r.score >= 70 ? icon('check', 22) : null, stage.opts.mode === 'wait' ? (r.score >= 90 ? 'Every note right. Now in time?' : 'You got through it. Once more, or move on?') : r.score >= 85 ? 'Notes and rhythm, both there.' : r.score >= 60 ? 'Nearly there. Once more?' : 'Let it wait for you once more, then try again.'); if (stage.opts.mode === 'wait' && r.score >= 90) { stage.set({ mode: 'flow' }); mode.set('flow'); } draw(); }
       });
       const mode = segmented([['wait', 'Wait for me'], ['flow', 'In time']], 'wait', v => { stage.set({ mode: v }); fill(say); draw(); }, { label: 'How it moves' });
       function draw(st = stage?.state ?? 'idle') {
         const running = ['playing', 'counting'].includes(st);
-        fill(bar, h('button.playbtn', { type: 'button', onclick: () => running ? stage.pause() : st === 'paused' ? stage.resume() : st === 'demo' ? stage.stop() : (fill(say), stage.play()) }, icon(running ? 'pause' : st === 'demo' ? 'stop' : 'play', 26), running ? 'Pause' : st === 'demo' ? 'Stop' : st === 'paused' ? 'Carry on' : tried ? 'Again' : 'Play'),
-          running || st === 'paused' ? null : [btn('Listen', () => stage.demo(), { icon: 'ear', kind: 'soft' }), mode], h('div.grow', say), btn(tried ? 'Next' : 'Skip', nextStep, { after: 'next', kind: tried ? '' : 'soft' }));
+        fill(bar, h('button.playbtn', { type: 'button', onclick: () => running ? stage.pause() : st === 'paused' ? stage.resume() : st === 'demo' ? stage.stop() : (fill(say), stage.play()) }, icon(running ? 'pause' : st === 'demo' ? 'stop' : 'play', 26), running ? 'Pause' : st === 'demo' ? 'Stop' : st === 'paused' ? 'Continue' : tried ? 'Again' : 'Play'),
+          running || st === 'paused' ? null : [btn('Listen', () => stage.demo(), { icon: 'ear', kind: 'soft' }), mode], h('div.grow', stage?.countEl, say), btn(tried ? 'Next' : 'Skip', nextStep, { after: 'next', kind: tried ? '' : 'soft' }));
       }
       pill.hidden = false;
       fill(body, h('div', { style: { height: '100%', display: 'grid', 'grid-template-rows': 'auto minmax(0,1fr)', 'background': 'var(--paper)' } }, h('h1.d2', { style: { 'text-align': 'center', padding: '14px 20px 0' } }, ctx.tx(s.title)), stage.el));
@@ -90,8 +91,8 @@ export function lesson(ctx, el, scope, params) {
     },
     song(s) {
       const song = ctx.songById.get(s.songId), v = song.versions[s.versionId] ? s.versionId : song.versionOrder[0];
-      const go = extra => ctx.go('live', { songId: song.id, versionId: v, planId: params.planId, lesson: { id: l.id, step: at, results: items }, ...extra });
-      fill(body, h('div.task.h-gold', { style: { gap: '22px' } }, h('p.big', { style: { 'font-weight': 700 } }, 'Now a real song'), h('h1.d0', song.title), h('p.big', { style: { 'max-width': '38ch' } }, ctx.tx(song.blurb)), h('div.row.wrap', { style: { 'justify-content': 'center' } }, btn('Play it, it waits for me', () => go({ wait: true }), { icon: 'play', kind: 'ink' }), btn('Play it in time', () => go({ tempoPct: 70 }), { kind: 'line' })), btn('Leave it for later', nextStep, { kind: 'sm line' })));
+      const speed = s.tempoPct ?? 100, go = extra => ctx.go('live', { songId: song.id, versionId: v, planId: params.planId, lesson: { id: l.id, step: at, results: items }, ...extra });
+      fill(body, h('div.task.h-gold', { style: { gap: '22px' } }, h('p.big', { style: { 'font-weight': 700 } }, 'Now a real song'), h('h1.d0', ctx.tx(song.title)), h('p.big', { style: { 'max-width': '38ch' } }, ctx.tx(song.blurb)), h('div.row.wrap', { style: { 'justify-content': 'center' } }, btn('Play it, it waits for me', () => go({ wait: true }), { icon: 'play', kind: 'ink' }), btn(speed < 100 ? `Play it in time, at ${speed}%` : 'Play it in time', () => go({ wait: false, tempoPct: speed }), { kind: 'line' })), btn('Leave it for later', nextStep, { kind: 'sm line' })));
     }
   };
   function drill(kind, s) {
@@ -110,7 +111,7 @@ export function lesson(ctx, el, scope, params) {
   function finish() {
     if (!recorded) { recorded = true; try { ctx.coach.record({ type: 'lesson', lessonId: l.id, completed: true, items, planId: params.planId }); } catch (e) { console.error(e); } }
     const t = ctx.coach.today(), next = t.done ? t.next : t.plan.find(x => !x.done) ?? t.next;
-    fill(body, h('div.task.h-gold', { style: { gap: '20px' } }, h('div.pop', icon('check', 92)), h('h1.d0', 'Lesson done'), h('p.big', { style: { 'max-width': '34ch' } }, l.goal ? ctx.tx(l.goal) : ctx.tx(l.title)), h('div.row.wrap', { style: { 'justify-content': 'center', 'margin-top': '12px' } }, btn(ctx.tx(next.title), () => ctx.open(next), { after: 'next', kind: 'ink' }), btn('Back to the path', () => ctx.go('path'), { kind: 'line' })), h('p', { style: { 'font-weight': 600 } }, t.done ? 'Today’s minutes are complete.' : `${t.minutes} of ${t.goal} minutes today`)));
+    fill(body, h('div.task.h-gold', { style: { gap: '20px' } }, h('div.pop', icon('check', 92)), h('h1.d0', 'Lesson done'), h('p.big', { style: { 'max-width': '34ch' } }, ctx.tx(l.done ?? l.goal ?? l.title)), h('div.row.wrap', { style: { 'justify-content': 'center', 'margin-top': '12px' } }, btn(ctx.tx(next.title), () => ctx.open(next), { after: 'next', kind: 'ink' }), btn('Back to the path', () => ctx.go('path'), { kind: 'line' })), h('p', { style: { 'font-weight': 600 } }, t.done ? 'Today’s minutes are complete.' : `${t.minutes} of ${t.goal} minutes today`)));
   }
   show(at);
 }

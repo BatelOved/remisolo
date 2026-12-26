@@ -33,14 +33,16 @@ export function stepper(value, { min, max, step, format, sub, onchange, label })
   draw();
   return el;
 }
+/** A visible count-in: one key for every beat, lit one after another. beats: the numbers to say; at: the one sounding now. */
+export const countKeys = (beats, at) => h('div.countin', { role: 'status', 'aria-label': at < 0 ? 'Count-in' : `Count ${beats[at]}` }, beats.map((b, i) => h('i', { class: i === at ? 'now' : i < at ? 'gone' : '' }, String(b))));
 export const setrow = (title, note, control, stack) => h('div.setrow', { class: stack ? 'stack' : '' }, h('div', h('div.t', title), note ? h('div.x', note) : null), control);
 export const level = n => h('span.lvl', { role: 'img', 'aria-label': `Level ${n} of 6` }, [1, 2, 3, 4, 5, 6].map(i => h('i', { class: i <= n ? 'on' : '' })));
 export const bar = (part, label) => h('div.bar', { role: 'img', 'aria-label': label }, h('i', { style: { transform: `scaleX(${Math.max(0, Math.min(1, part || 0))})` } }));
 
 let toastEl = null, toastTimer = 0;
-export function toast(text, ms = 3200) {
+export function toast(text, ms = 3200, { top = false } = {}) {
   toastEl?.remove(); clearTimeout(toastTimer);
-  toastEl = h('div.toast', { role: 'status' }, text);
+  toastEl = h('div.toast', { role: 'status', class: top ? 'top' : '' }, text);
   document.querySelector('.stage').append(toastEl);
   toastTimer = setTimeout(() => toastEl?.remove(), ms);
 }

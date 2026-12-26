@@ -20,10 +20,10 @@ export function screen(ctx, el, scope) {
     tile('h-ink', 3, 'Free play', 'Play whatever you like, record it and listen back.', () => ctx.go('free', {}), h('div.hubart', { style: { right: '30px' }, 'aria-hidden': 'true' }, keys)),
     tile('h-soft', 2, 'Ear training', 'Hear it, then find it on the keys.', () => ctx.go('ear', {}), small(icon('ear', 104))),
     tile('h-soft', 2, 'Warm-ups', `${plural(warm, 'short exercise')} and scales for loose fingers.`, () => ctx.go('warmups', {}), small(run)),
-    tile('h-soft', 2, 'Reading test', read ? `Two minutes. Last time you reached ${read.level}.` : 'Two minutes, one number that shows how your reading grows.', () => ctx.go('reading', {}), small(h('div.d', { style: { 'font-size': '104px', 'letter-spacing': '-.06em', 'line-height': 0.9 } }, read ? String(read.level) : '2:00')))));
+    tile('h-soft', 2, 'Reading test', read ? `Two minutes. Last time you reached ${read.level}.` : 'Two minutes, one number that shows how your reading grows.', () => ctx.go('reading', {}), small(h('div.d', { style: { 'font-size': read ? '104px' : '74px', 'letter-spacing': '-.06em', 'line-height': 0.9 } }, read ? String(read.level) : '2:00')))));
 }
 
-const frame = (ctx, el, title, body, dock, { onClose, pill = true, extra } = {}) => fill(el, h('div.act', h('header.top', ib('close', 'Leave', onClose ?? (() => ctx.back('practice')), { kind: '' }), h('h1.d', title), h('div.grow'), extra, pill ? ctx.listening.pill() : null), body, dock));
+const frame = (ctx, el, title, body, dock, { onClose, pill = true, extra } = {}) => fill(el, h('div.act', h('header.top', { class: extra ? 'more' : '' }, ib('close', 'Leave', onClose ?? (() => ctx.back('practice')), { kind: '' }), h('h1.d', title), h('div.grow'), extra ? h('div.extra', extra) : null, pill ? ctx.listening.pill() : null), body, dock));
 
 export function notes(ctx, el, scope, params) {
   const session = ctx.coach.activity.start('notes', { planId: params.planId }); scope.defer(() => session.end()); ctx.wake(scope);
@@ -135,11 +135,11 @@ export function warmups(ctx, el, scope) {
   const list = [...ctx.music.warmups].sort((a, b) => a.level - b.level);
   fill(el, h('div.page', h('div.page-head', h('h1.d1', 'Warm-ups'), btn('Back', () => ctx.back('practice'), { icon: 'back', kind: 'soft sm' })), list.map(w => {
     const v = w.versionOrder?.[0] ?? Object.keys(w.versions)[0], inc = h('div.inc', { 'aria-hidden': 'true' }, incipit(w, v));
-    return h('button.songrow', { type: 'button', onclick: () => choose(w) }, h('span', h('span.t', w.title), h('span.c', { style: { display: 'block' } }, ctx.tx(w.why))), inc, level(w.level), h('span.best', icon('play', 26)));
+    return h('button.songrow', { type: 'button', onclick: () => choose(w) }, h('span', h('span.t', ctx.tx(w.title)), h('span.c', { style: { display: 'block' } }, ctx.tx(w.why))), inc, level(w.level), h('span.best', icon('play', 26)));
   })));
   async function choose(w) {
     const ids = w.versionOrder ?? Object.keys(w.versions);
-    const pick = ids.length === 1 ? ids[0] : await ctx.dialog(close => [h('h2.d2', w.title), h('p.big', ctx.tx(w.why)), h('div.col.g8', ids.map(id => btn(w.versions[id].about ?? id, () => close(id), { kind: id === ids[0] ? 'gold' : 'soft' })))], { label: w.title });
+    const pick = ids.length === 1 ? ids[0] : await ctx.dialog(close => [h('h2.d2', ctx.tx(w.title)), h('p.big', ctx.tx(w.why)), h('div.col.g8', ids.map(id => btn(ctx.tx(w.versions[id].about ?? id), () => close(id), { kind: id === ids[0] ? 'gold' : 'soft' })))], { label: ctx.tx(w.title) });
     if (pick) ctx.go('live', { warmupId: w.id, versionId: pick });
   }
 }

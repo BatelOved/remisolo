@@ -4,6 +4,7 @@ import { icon } from './icons.js';
 import { btn } from './widgets.js';
 import { createPiano, rangeFor } from './piano.js';
 import { engrave } from './engrave.js';
+import { direction } from './words.js';
 import { parseVersion } from '../core/notation.js';
 
 const NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
@@ -45,9 +46,9 @@ export function noteDrill(ctx, scope, { kind, items, next, total, retry = true, 
     ctx.input.setExpected?.([{ midi: item.midi }]);
     shown = performance.now();
   }
-  function settle(correct) {
+  function settle(correct, helped) {
     const a = { midi: item.midi, clef: item.clef ?? 'treble', correct, ms: Math.round(performance.now() - shown) };
-    const pip = pips.children[answers.length]; if (pip) { pip.className = correct ? 'ok' : 'bad'; pip.append(icon(correct ? 'check' : 'cross', 14)); }
+    const pip = pips.children[answers.length]; if (pip) { pip.className = correct ? 'ok' : helped ? 'help' : 'bad'; pip.append(icon(correct ? 'check' : helped ? 'helped' : 'cross', 16)); }
     answers.push(a); onAnswer?.(a, item); return a;
   }
   scope.listen(ctx.input, 'note', e => {
@@ -58,7 +59,7 @@ export function noteDrill(ctx, scope, { kind, items, next, total, retry = true, 
     if (right) {
       busy = true;
       if (quick) { settle(true); piano.flash(e.midi, 'ok', 250); scope.timeout(ask1, 260); return; }
-      settle(!missed); piano.clear(); piano.set(e.midi, 'ok');
+      settle(!missed, missed); piano.clear(); piano.set(e.midi, 'ok');
       if (kind === 'read') fill(card, noteCard(item.name ?? item.midi, item.clef, size, ctx.names));
       say(missed ? `Yes, that is ${noteName()}.` : `${noteName()}`, 'ok pop', 'check');
       scope.timeout(ask1, missed ? 1200 : 700);
@@ -68,7 +69,8 @@ export function noteDrill(ctx, scope, { kind, items, next, total, retry = true, 
     missed = true; wrongs++;
     piano.flash(e.midi, 'bad', 800);
     const same = e.midi % 12 === item.midi % 12;
-    say(same ? `That is ${ctx.note(e.midi)} too, but ${e.midi > item.midi ? 'too high' : 'too low'}.` : kind === 'find' ? `That was ${ctx.note(e.midi)}.` : `That was ${ctx.note(e.midi)}. Look again.`, 'bad', 'cross');
+    const way = direction(e.midi, item.midi);
+    say(same ? `That is ${ctx.note(e.midi)} too, but too ${e.midi > item.midi ? 'high' : 'low'}. Go ${way}.` : kind === 'find' ? `That was ${ctx.note(e.midi)}. ${noteName()} is ${way}.` : `That was ${ctx.note(e.midi)}. Look again.`, 'bad', 'cross');
     if (wrongs >= 2) scope.timeout(() => { if (item && !busy) { piano.set(item.midi, 'hint'); } }, 820);
   });
   const el = h('div.task', kind === 'read' ? card : ask, reply, pips, help);

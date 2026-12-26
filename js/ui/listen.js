@@ -3,33 +3,45 @@ import { h, fill } from './dom.js';
 import { icon } from './icons.js';
 import { btn, dialog } from './widgets.js';
 
+/** Every problem the listening part can report: a short label, what it means, and what to do about it. */
+export const PROBLEM = {
+  refused: { label: 'Microphone blocked', title: 'The microphone is blocked', text: 'The browser is not allowed to use it. Open the iPad’s Settings, find the app you opened Remisolo in (MIDIWeb Browser or Safari) and switch Microphone on. Then come back and tap Try again.' },
+  unsupported: { label: 'No microphone', title: 'There is no microphone to use', text: 'This browser gives Remisolo no microphone. On an iPad, open Remisolo in MIDIWeb Browser or Safari. You can still play with a cable or with the keys on the screen.' },
+  interrupted: { label: 'Microphone interrupted', title: 'The microphone was interrupted', text: 'Another app took it, for example a call, or the iPad was locked. Close the other app, then tap Try again.' },
+  noisy: { label: 'Noisy room', title: 'It is loud in here', text: 'I hear your piano, but other sounds get mixed in. Turn music and voices down, bring the iPad closer to the piano, or turn the piano up a little. Notes I am not sure about never lower your score.' },
+  'no-answer': { label: 'No answer from the cable', title: 'The browser did not answer', text: 'It was asked for the piano, but nothing came back. Close any question the browser is still showing, unplug the cable, plug it in again and tap Try again. If that does not help, close the browser app completely and open it again.' }
+};
+export const problemOf = p => PROBLEM[p] ?? { label: 'Can’t hear the piano', title: 'Remisolo can’t hear your piano', text: 'The browser gave no sound to work with. Close other apps that use the microphone and try again.' };
+
 export function createListening(ctx) {
   const { input } = ctx;
   let owner = null;          // the activity that is allowed to listen now
   let off = false;           // the learner turned listening off here
   let held = false;          // paused, or the app was in the background
-  let starting = false;
+  let starting = null;
   const pills = new Set();
 
-  const want = () => owner && !off && !held && ctx.settings.listenWith !== 'screen';
+  const want0 = () => owner && !off && ctx.settings.listenWith !== 'screen', want = () => want0() && !held;
   async function apply() {
     if (want()) {
-      if (starting) return;
-      starting = true; draw();
-      try { await input.startListening({ mic: true }); } catch { /* the status carries the reason */ }
-      starting = false;
+      if (starting) return starting;
+      starting = (async () => { try { await input.startListening({ mic: true }); } catch { /* the status carries the reason */ } })(); draw();
+      await starting; starting = null;
       if (!want()) input.stopListening();
     } else input.stopListening();
     draw();
   }
-  function stopNow() { held = true; input.stopListening(); draw(); }
+  // stopListening() clears the reason, so it is kept for the label while the song is paused.
+  let blocked = null;
+  function stopNow() { held = true; blocked = want0() ? input.status?.problem ?? null : null; input.stopListening(); draw(); }
 
   const api = {
     /** Lets one activity listen until its scope closes. onBackground runs when the app is hidden. */
     begin(scope, { onBackground } = {}) {
       const me = { onBackground };
-      owner = me; held = false; if (ctx.settings.listenWith === 'screen') off = true; apply();
+      owner = me; held = false; if (ctx.settings.listenWith === 'screen') off = true;
       scope.defer(() => { if (owner === me) { owner = null; input.stopListening(); draw(); } });
+      return apply();
     },
     /** A new screen: a microphone turned off on the last one may be used again. */
     reset() { off = false; held = false; },
@@ -45,29 +57,27 @@ export function createListening(ctx) {
     const s = input.status ?? {}, cable = s.source === 'cable';
     el.className = 'pill'; el.style.paddingRight = '';
     if (cable) { el.classList.add('cable'); fill(el, icon('cable', 20), h('span', 'Cable connected')); return; }
-    if (s.micOn) { el.classList.add('on'); fill(el, h('i.dot'), h('span', s.problem === 'noisy' ? 'Listening, noisy room' : 'Microphone on'), h('button', { type: 'button', onclick: () => { off = true; apply(); } }, 'Turn off')); return; }
+    if (s.micOn) { el.classList.add('on'); fill(el, h('i.dot'), h('span', s.problem === 'noisy' ? PROBLEM.noisy.label : 'Microphone on'), s.problem === 'noisy' ? h('button', { type: 'button', onclick: () => help() }, 'Tips') : null, h('button', { type: 'button', onclick: () => { off = true; apply(); } }, 'Turn off')); return; }
     el.classList.add('off');
     if (starting && want()) { fill(el, h('i.dot'), h('span', 'Starting the microphone…')); return; }
-    if (s.problem && want()) { fill(el, icon('micOff', 20), h('span', s.problem === 'refused' ? 'Microphone blocked' : 'Can’t hear the piano'), h('button', { type: 'button', onclick: help }, 'Fix')); return; }
+    const issue = want() ? s.problem : held && want0() ? blocked : null;
+    if (issue && issue !== 'no-answer') { fill(el, icon('micOff', 20), h('span', problemOf(issue).label), h('button', { type: 'button', onclick: () => help({ problem: issue }) }, 'Fix')); return; }
     if (!owner && !off) { el.style.paddingRight = '16px'; fill(el, icon('micOff', 20), h('span', 'Microphone off until you play')); return; }
     fill(el, icon('micOff', 20), h('span', 'Microphone off'), h('button', { type: 'button', onclick: () => { off = false; held = false; if (ctx.settings.listenWith === 'screen') ctx.set({ listenWith: 'auto' }); apply(); } }, 'Turn on'));
   }
   function draw() { for (const p of pills) if (p.isConnected || !p.dataset.seen) { if (p.isConnected) p.dataset.seen = '1'; drawOne(p); } else pills.delete(p); }
 
-  async function help() {
-    const s = input.status ?? {};
+  /** Explains what is wrong and offers a way on. resume: carries on with the paused song after the answer. */
+  async function help({ problem, resume } = {}) {
+    const kind = problem ?? input.status?.problem, x = problemOf(kind), noisy = kind === 'noisy';
     const pick = await dialog(close => [
-      h('h2.d2', s.problem === 'refused' ? 'The microphone is blocked' : 'Remisolo can’t hear your piano'),
-      h('p', s.problem === 'refused'
-        ? 'The browser said no. Open the iPad’s Settings, find MIDIWeb Browser (or Safari), and switch Microphone on. Then come back and try again.'
-        : s.problem === 'interrupted' ? 'Another app took the microphone, for example a call. Close it and try again.'
-          : 'This browser gave no sound to work with. Close other apps that use the microphone and try again.'),
-      h('p.mute', 'A USB cable works too, and is more exact. Or play on the keys on the screen for now.'),
-      h('div.acts', btn('Try again', () => close('again'), { icon: 'mic' }), btn('Connect a cable', () => close('cable'), { icon: 'cable', kind: 'soft' }), btn('Use the screen keys', () => close('screen'), { kind: 'soft' }))
-    ], { label: 'Microphone help' });
-    if (pick === 'again') { held = false; off = false; apply(); }
-    if (pick === 'cable') await ctx.connectCable();
-    if (pick === 'screen') { off = true; apply(); }
+      h('h2.d2', x.title), h('p', x.text), resume ? h('p', h('b', 'Your song is paused. '), 'Nothing is lost.') : null,
+      h('p.mute', 'A USB cable hears every key exactly. Without a piano nearby you can play on the keys on the screen.'),
+      h('div.acts', noisy ? btn('OK, go on', () => close(null), { kind: 'gold' }) : btn('Try again', () => close('again'), { icon: 'mic', kind: 'gold' }), btn('Connect a cable', () => close('cable'), { icon: 'cable', kind: 'soft' }), btn('Use the screen keys', () => close('screen'), { kind: 'soft' }))
+    ], { label: x.title });
+    if (pick === 'again') { off = false; if (resume) resume(); else { held = false; await apply(); } }
+    if (pick === 'cable' && await ctx.connectCable() === 'connected') resume?.();
+    if (pick === 'screen') { off = true; if (resume) resume(); else apply(); }
   }
   api.help = help;
 

@@ -47,9 +47,16 @@ const quiet = async () => {
   if (r.frames) bad(`${r.frames} animation frames still running`);
   if (r.mic || r.on) bad(`microphone still open (${r.mic})`);
 };
+/** No raw {C4} may reach the screen, no empty message may lie on the music, and nothing British or half-written. */
+const lookOver = async () => (await page.evaluate(() => {
+  const out = [], seen = e => e.offsetParent && e.getClientRects().length, text = document.body.innerText;
+  for (const w of [/\{[^}]*\}?/, /\bundefined\b|\bNaN\b|\[object/, /practis|favourit|colour|neighbour|licence/i]) { const m = w.exec(text); if (m) out.push(`text on screen: ${text.slice(Math.max(0, m.index - 30), m.index + 40).replace(/\n/g, ' ')}`); }
+  for (const e of document.querySelectorAll('.livemsg, .toast')) if (seen(e) && !e.textContent.trim()) out.push('an empty message is showing');
+  return out;
+})).forEach(bad);
 const BUTTONS = '.stage button:not(:disabled), .rail button', DIALOG = '.veil button:not(:disabled), .cheer button';
 async function pressAll(name, params) {
-  where.now = name; await go(name, params);
+  where.now = name; await go(name, params); await lookOver();
   const count = await page.locator(BUTTONS).evaluateAll(l => l.filter(b => b.offsetParent && !b.classList.contains('barhit')).length);
   const nav = name === 'today' ? 0 : 6;
   for (let i = nav && !(await page.evaluate(() => document.querySelector('.app').classList.contains('full'))) ? nav : 0; i < Math.min(count, 40); i++) {
@@ -58,7 +65,7 @@ async function pressAll(name, params) {
     if (!label) continue;
     where.now = `${name} > ${label.split('|')[0]}`;
     if (label.startsWith('|')) bad('a button without a name');
-    await page.waitForTimeout(110);
+    await page.waitForTimeout(110); await lookOver();
     // Whatever opened: press each of its buttons too.
     const inner = await page.locator(DIALOG).count();
     for (let j = 0; j < inner; j++) {
@@ -114,14 +121,36 @@ if (!only || only === 'first') {
   await page.waitForTimeout(100); if (await page.evaluate(() => tracks_.some(t => t.readyState === 'live'))) bad('the microphone stays on in the background');
   await page.evaluate(() => { delete document.hidden; document.dispatchEvent(new Event('visibilitychange')); });
   await page.waitForTimeout(500); if (await page.evaluate(() => tracks_.some(t => t.readyState === 'live'))) bad('the microphone came back by itself');
-  where.now = 'practise alone'; await go('sheet', { songId: 'fur-elise' }); await page.waitForTimeout(300); if (await page.evaluate(() => tracks_.some(t => t.readyState === 'live'))) bad('the microphone is on in Practise alone');
+  where.now = 'practice alone'; await go('sheet', { songId: 'fur-elise' }); await page.waitForTimeout(300); if (await page.evaluate(() => tracks_.some(t => t.readyState === 'live'))) bad('the microphone is on in Practice alone');
+}
+if (!only || only === 'blocked') {
+  // A blocked microphone pauses the song and offers a way on that works.
+  where.now = 'blocked microphone'; await page.evaluate(() => { remisolo.set({ onboarded: true, listenWith: 'auto' }); globalThis.gum_ = navigator.mediaDevices.getUserMedia; navigator.mediaDevices.getUserMedia = () => Promise.reject(new DOMException('no', 'NotAllowedError')); });
+  const state = () => page.evaluate(() => document.querySelector('[data-state]')?.dataset.state);
+  await go('live', { songId: 'ode-to-joy' }); await page.click('.playbtn'); await page.waitForTimeout(700);
+  if (await state() !== 'paused') bad(`the song did not pause: ${await state()}`);
+  if (!await page.locator('.dlg h2', { hasText: 'The microphone is blocked' }).count()) bad('no word about the blocked microphone');
+  await page.click('.dlg button:has-text("Use the screen keys")'); await page.waitForTimeout(4200);
+  if (await state() !== 'playing') bad(`the song did not go on with the screen keys: ${await state()}`);
+  await go('welcome'); await page.click('text=Begin'); await page.click('.pick >> nth=0'); await page.click('text=With the microphone'); await page.waitForTimeout(700);
+  if (!await page.locator('h1', { hasText: 'The microphone is blocked' }).count()) bad('the first run gives the wrong advice for a blocked microphone');
+  await page.evaluate(() => { navigator.mediaDevices.getUserMedia = gum_; });
+  // A silent round of a loop says so and goes on.
+  where.now = 'silent loop'; await page.evaluate(() => remisolo.set({ onboarded: true, listenWith: 'screen' }));
+  await go('live', { songId: 'ode-to-joy', loop: { from: 2, to: 2 }, wait: false }); await page.click('.playbtn');
+  await page.locator('.livemsg', { hasText: 'I didn’t hear you that time' }).waitFor({ timeout: 15000 }).catch(() => bad('a silent round got points'));
+  // Titles of every warm-up and song, as they appear on their pages.
+  where.now = 'titles'; for (const p of await page.evaluate(() => [...remisolo.music.warmups.map(w => ({ warmupId: w.id })), ...remisolo.music.songs.map(s => ({ songId: s.id }))])) { await page.evaluate(p => remisolo.go('live', p), p); await lookOver(); }
+  await page.evaluate(() => remisolo.set({ listenWith: 'auto' })); await quiet();
 }
 await page.evaluate(() => { remisolo.set({ onboarded: true }); remisolo.coach.recordings.save({ title: 'Test', notes: [{ midi: 60, time: 0, dur: 300, velocity: 80 }, { midi: 64, time: 300, dur: 300, velocity: 80 }] }); });
 const lessons = await page.evaluate(() => { const seen = new Set(), out = []; for (const l of remisolo.music.lessons) l.steps.forEach((s, i) => { const k = `${s.type}:${s.picture ?? ''}`; if (!seen.has(k)) { seen.add(k); out.push([l.id, i]); } }); return out; });
-const result = { score: 71, pitch: 74, timing: 65, heard: 96, stars: 1, perNote: [], perBar: [0, 1, 2, 3].map(bar => ({ bar, score: [95, 40, 70, null][bar] })), weakBars: [1] };
+const result = { score: 71, pitch: 74, timing: 65, heard: 96, stars: 1, perNote: [], perBar: [0, 1, 2, 3].map(bar => ({ bar, score: [95, 40, 70, null][bar] })), weakBars: [1], facts: [{ type: 'wrong', bars: [1, 1], hand: 'R', expected: 65, played: 64, count: 1 }, { type: 'late', bars: [2, 3], hand: 'R', expected: null, played: null, count: 3 }] };
 const LIST = [['today'], ['path'], ['songs'], ['song', { songId: 'fur-elise' }], ['live', { songId: 'ode-to-joy' }], ['live', { songId: 'fur-elise', versionId: 'full', loop: { from: 1, to: 2 }, tempoPct: 60 }], ['sheet', { songId: 'canon-in-d', versionId: 'full' }],
   ['results', { songId: 'ode-to-joy', versionId: 'easy', result, take: [{ midi: 64, start: 0, dur: 1, velocity: 80, verdict: 'correct', noteId: 'R0.0' }], info: { mode: 'flow', hands: ['R'], tempoPct: 100, loop: null } }], ['replay', { songId: 'ode-to-joy', versionId: 'easy', take: [{ midi: 64, start: 0, dur: 1, velocity: 80, verdict: 'correct', noteId: 'R0.0' }, { midi: 60, start: 1, dur: 1, velocity: 80, verdict: 'wrong', noteId: 'R1.0' }], hands: ['R'] }],
-  ['practice'], ['notes'], ['reading'], ['ear'], ['ear', { exerciseId: 'ear-move-5' }], ['ear', { exerciseId: 'ear-tune-3' }], ['warmups'], ['free'], ...['overview', 'notes', 'songs', 'badges'].map(tab => ['progress', { tab }]), ...['general', 'listening', 'backup', 'privacy', 'help', 'credits'].map(tab => ['settings', { tab }]), ['welcome'], ...lessons.map(([lessonId, step]) => ['lesson', { lessonId, step }])];
+  ['results', { songId: 'ode-to-joy', versionId: 'easy', result: { ...result, score: 90, facts: [], weakBars: [], perBar: [{ bar: 2, score: 90 }] }, take: [], before: 40, whole: { tempoPct: 100, wait: false }, info: { mode: 'flow', hands: ['R'], tempoPct: 80, loop: { from: 2, to: 2 } } }],
+  ['results', { songId: 'ode-to-joy', versionId: 'easy', result: { ...result, score: 0, heard: 0, stars: 0, facts: [], perBar: [], weakBars: [] }, take: [], info: { mode: 'flow', hands: ['R'], tempoPct: 100, loop: null } }],
+  ['check'], ['practice'], ['notes'], ['reading'], ['ear'], ['ear', { exerciseId: 'ear-move-5' }], ['ear', { exerciseId: 'ear-tune-3' }], ['warmups'], ['free'], ...['overview', 'notes', 'songs', 'badges'].map(tab => ['progress', { tab }]), ...['general', 'listening', 'backup', 'privacy', 'help', 'credits'].map(tab => ['settings', { tab }]), ['welcome'], ...lessons.map(([lessonId, step]) => ['lesson', { lessonId, step }])];
 for (const [n, p] of LIST) if (!only || only === n) { await pressAll(n, p); console.log('·', n, p?.tab ?? p?.songId ?? p?.exerciseId ?? (p ? JSON.stringify(p).slice(0, 60) : '')); await page.evaluate(() => remisolo.set({ onboarded: true, noteNames: 'solfege', theme: 'auto', listenWith: 'auto', lessMotion: false, sound: true })); }
 
 // Every song and version draws, with one drawn head for each written note.

@@ -4,11 +4,12 @@ import { icon } from './icons.js';
 import { btn, ib, segmented } from './widgets.js';
 import { createPiano } from './piano.js';
 import { stars } from './art.js';
+import { hoursText } from './words.js';
 import { versionName } from './songs.js';
 
 let tab = 'overview';
 const day = (d, o = { day: 'numeric', month: 'short' }) => new Date(`${d}T12:00`).toLocaleDateString('en', o);
-const hours = m => m < 60 ? [String(m), m === 1 ? 'minute played' : 'minutes played'] : [`${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`, 'hours played'];
+const hours = m => [hoursText(m), 'at the keys'];
 
 const badgeIcon = b => { const t = `${b.id} ${b.title}`.toLowerCase(); return /streak|row|week|month|days|year/.test(t) ? 'flame' : /hour|min|session/.test(t) ? 'metronome' : /read/.test(t) ? 'book' : /note/.test(t) ? 'staff' : /lesson|path|unit/.test(t) ? 'path' : /hand/.test(t) ? 'hands' : /star/.test(t) ? 'star' : /song|repertoire/.test(t) ? 'songs' : 'star'; };
 /** A line for one measure from 0 to 100. Tap a point to read it. */
@@ -42,7 +43,7 @@ export function screen(ctx, el, scope, params) {
       h('div.facts', fact(n, u), fact(t.daysPractised ?? 0, t.daysPractised === 1 ? 'day at the piano' : 'days at the piano'), fact(t.songsPlayed ?? 0, t.songsPlayed === 1 ? 'song played' : 'songs played'), fact(t.bestStreak ?? 0, 'longest streak, in days')),
       h('div.two',
         h('div', h('section.sect', h('h2', 'What you do well'), ins.strengths.length ? h('ul.prose', ins.strengths.map(s => h('li', ctx.tx(s.text)))) : h('p.mute', ctx.tx(ins.text ?? 'Play a few more sessions and your strengths will show here.'))),
-          h('section.sect', h('h2', 'What we work on next'), ins.working.length ? ins.working.map(w => h('div.lrow', h('p.grow', ctx.tx(w.text)), w.action ? btn(w.action.label ?? 'Practise', () => ctx.open(w.action), { kind: 'soft sm' }) : null)) : h('p.mute', 'Nothing stands out right now. The daily plan keeps everything moving.')),
+          h('section.sect', h('h2', 'What we work on next'), ins.working.length ? ins.working.map(w => h('div.lrow', h('p.grow', ctx.tx(w.text)), w.action ? btn(w.action.label ?? 'Practice', () => ctx.open(w.action), { kind: 'soft sm' }) : null)) : h('p.mute', 'Nothing stands out right now. The daily plan keeps everything moving.')),
           ins.refreshers?.length ? h('section.sect', h('h2', 'Keep it fresh'), ins.refreshers.slice(0, 4).map(r => h('div.lrow', h('div.grow', h('div', { style: { 'font-weight': 700 } }, ctx.tx(r.title)), h('div.mute', ctx.tx(r.reason))), btn('Play', () => ctx.open(r), { kind: 'soft sm', icon: 'play' })))) : null),
         h('div', h('section.sect', calendar(p)),
           list ? h('section.sect', h('h2', 'Then and now'), h('p', { style: { 'font-weight': 700, 'margin-bottom': '14px' } }, `${ctx.tx(list.title)}, ${plural(list.days, 'day')} apart`), h('div.row', { style: { gap: '4px', 'align-items': 'stretch' } }, [['Then', list.then, 'h-soft'], ['Now', list.now, 'h-gold']].map(([w, x, c]) => h('div.grow', { class: c, style: { padding: '18px 20px 20px', 'border-radius': '4px 4px 14px 14px' } }, h('div', { style: { 'font-weight': 700 } }, `${w}, ${day(x.date)}`), h('div.d', { style: { 'font-size': '64px', 'line-height': 1.05 } }, String(x.score)), h('div.row.between', { class: 'gold-stars' }, stars(x.stars, 20), x.take?.notes?.length ? h('button.link', { type: 'button', style: { color: 'inherit' }, onclick: () => ctx.go('replay', { songId: list.songId, versionId: list.versionId, hands: list.hands, take: x.take.notes, tempoPct: x.take.tempoPct }) }, icon('play', 18), 'Hear it') : null))))) : null))

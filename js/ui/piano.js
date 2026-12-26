@@ -6,6 +6,7 @@ const BLACK = new Set([1, 3, 6, 8, 10]);
 export const isBlack = m => BLACK.has(m % 12);
 const MARK = {
   ok: '<svg class="km" viewBox="0 0 24 24"><path d="m4 12.500 5.500 5.500L20.500 6.500"/></svg>',
+  early: '<svg class="km" viewBox="0 0 24 24"><path d="M21 12H4M11 5l-7 7 7 7"/></svg>', late: '<svg class="km" viewBox="0 0 24 24"><path d="M3 12h17M13 5l7 7-7 7"/></svg>',
   bad: '<svg class="km" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg>'
 };
 
@@ -51,16 +52,16 @@ export function createPiano({ from = 48, to = 72, names = 'solfege', show = 'c',
     for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) el.addEventListener(t, e => { if (touches.has(e.pointerId)) up(e.pointerId); });
     el.addEventListener('click', e => { if (e.detail === 0) { const m = Number(e.target.closest('[data-m]')?.dataset.m); if (m) { onDown?.(m); setTimeout(() => onUp?.(m), 300); } } });
   }
-  const states = ['hint', 'hintl', 'ok', 'bad', 'play', 'heat'];
+  const states = ['hint', 'hintl', 'ok', 'bad', 'early', 'late', 'play', 'heat'];
   const api = {
     el, from, to, keys,
     has: m => keys.has(m),
-    /** state: 'hint' (right hand), 'hintl' (left hand), 'ok', 'bad', 'play' or null; text: finger number or name */
+    /** state: 'hint' (right hand), 'hintl' (left hand), 'ok', 'early', 'late', 'bad', 'play' or null; text: finger number or name */
     set(m, state, text) {
       const k = keys.get(m); if (!k) return;
       k.classList.remove(...states); k.querySelector('.km,.kf')?.remove();
       if (state) k.classList.add(state);
-      if (state === 'ok' || state === 'bad') k.append(svg(MARK[state]));
+      if (MARK[state]) k.append(svg(MARK[state]));
       else if (text != null) k.append(h('span.kf', text));
     },
     flash(m, state, ms = 450) { api.set(m, state); clearTimeout(keys.get(m)?.timer); const k = keys.get(m); if (k) k.timer = setTimeout(() => { if (k.classList.contains(state)) api.set(m, null); }, ms); },

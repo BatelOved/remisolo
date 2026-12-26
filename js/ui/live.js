@@ -2,7 +2,8 @@
 import { h, fill, plural } from './dom.js';
 import { icon } from './icons.js';
 import { btn, ib, segmented, toggle, stepper, setrow } from './widgets.js';
-import { createStage } from './stage.js';
+import { createStage, legend } from './stage.js';
+import { barsWord, bestRound } from './words.js';
 import { barNumber } from './engrave.js';
 import { parseVersion } from '../core/notation.js';
 import { versionName } from './songs.js';
@@ -14,12 +15,12 @@ export function screen(ctx, el, scope, params) {
   const session = ctx.coach.activity.start(warm ? 'warmup' : 'song', { planId: params.planId, ...(warm ? { warmupId: piece.id } : { songId: piece.id }) });
   scope.defer(() => session.end());
   const known = Math.max(0, ...(ctx.coach.progress().scores[piece.id] ?? []).map(s => s.stars));
-  let passes = [], bestPass = null;
+  const passes = [];   // rounds of a loop that were heard: { score, tempoPct, result }
 
   const stage = createStage(ctx, scope, {
     version, hands: version.hands, loopForever: true,
     opts: {
-      mode: params.wait ? 'wait' : saved.mode ?? 'flow', tempoPct: params.tempoPct ?? 100, hands: params.hands?.filter?.(x => version.hands.includes(x)) ?? version.hands,
+      mode: params.wait != null ? (params.wait ? 'wait' : 'flow') : saved.mode ?? 'flow', tempoPct: params.tempoPct ?? 100, hands: params.hands?.filter?.(x => version.hands.includes(x)) ?? version.hands,
       band: warm ? false : saved.band ?? false, click: params.click ?? saved.click ?? false, otherHand: saved.otherHand ?? true, countIn: 1,
       names: saved.names ?? (known >= 2 ? 'none' : piece.level <= 2 ? 'on' : 'none'), fingers: saved.fingers ?? true, falling: saved.falling ?? false, piano: saved.piano ?? true,
       loop: params.loop ? { from: Math.max(0, params.loop.from), to: Math.min(version.bars - 1, params.loop.to) } : null, speedUp: !!params.loop && (saved.speedUp ?? true)
@@ -27,33 +28,54 @@ export function screen(ctx, el, scope, params) {
     onTouch: () => session.touch(),
     onState: drawDock,
     onLayout: addBarTargets,
-    onVerdict: (v, streak) => { runEl.textContent = streak >= 5 ? `${streak} in a row` : ''; },
-    onWrong: (midi, v) => { if (stage.opts.mode === 'wait') say(`That was ${ctx.note(midi)}. Look for ${stageWanted()}.`); },
+    onVerdict: (v, streak, midi) => verdict(v, streak, midi),
+    onWrong: midi => { if (stage.opts.mode === 'wait') say(`That was ${ctx.note(midi)}. Look for ${stageWanted()}.`, 6000); },
+    onProblem: problem => ctx.listening.help({ problem, resume: () => stage.resume() }),
     onPass: (result, info) => {
-      passes.push(result); if (!bestPass || result.score > bestPass.score) bestPass = result;
-      say(info.faster ? `${result.score} points. A little faster now: ${info.tempoPct}%.` : `${result.score} points. ${result.score >= 85 ? 'That sits well.' : 'Once more.'}`, 3500);
-      save(result, info, [], true); session.touch();
+      session.touch();
+      const silent = result.heard === 0 || !result.perNote.some(n => n.playedMidi != null || ['correct', 'early', 'late'].includes(n.verdict));
+      if (silent) { say('I didn’t hear you that time. Still going.', 3500); return; }
+      passes.push({ score: result.score, tempoPct: info.tempoPct, result });
+      say(result.heard < 80 ? 'I heard only part of that. Once more.' : info.faster ? `${result.score} points at ${info.tempoPct}%. Now ${info.nextPct}%.` : `${result.score} points at ${info.tempoPct}%. ${result.score >= 85 ? 'That sits well.' : 'Once more.'}`, 3500);
+      tempo.set(info.nextPct ?? opts.tempoPct); drawDock();
+      save(result, info, [], true);
     },
     onEnd: (result, take, info) => {
       const kept = save(result, info, take, !!info.loop);
-      ctx.go('results', { songId: warm ? null : piece.id, warmupId: warm ? piece.id : null, versionId, result, take, info, recordId: kept?.id, planId: params.planId, lesson: params.lesson }, { replace: true });
+      results(result, take, info, kept?.id);
     }
   });
   const { opts } = stage;
+  const results = (result, take, info, recordId) => ctx.go('results', { songId: warm ? null : piece.id, warmupId: warm ? piece.id : null, versionId, result, take, info, recordId, planId: params.planId, lesson: params.lesson, whole: opts.loop ? params.whole ?? { tempoPct: 100, wait: false } : null, before: opts.loop ? params.before ?? (passes.length > 1 ? passes[0].score : null) : null }, { replace: true });
   const stageWanted = () => { const list = version.notes.filter(n => opts.hands.includes(n.hand) && Math.abs(n.start - stage.position) < 0.02).map(n => ctx.note(n.midi)); return list.join(' and ') || 'the next note'; };
   function save(result, info, take, partial) {
     try {
-      return ctx.coach.record({ type: warm ? 'warmup' : 'song', ...(warm ? { warmupId: piece.id } : { songId: piece.id }), versionId, mode: 'live', hands: info.hands, tempoPct: info.tempoPct, result, loop: info.loop ?? undefined, partial: partial || undefined, source: ctx.input.status?.source, planId: params.planId, ...(take.length && !partial && !warm ? { take: { notes: take, tempoPct: info.tempoPct } } : {}) });
+      return ctx.coach.record({ type: warm ? 'warmup' : 'song', ...(warm ? { warmupId: piece.id } : { songId: piece.id }), versionId, mode: 'live', hands: info.hands, tempoPct: info.tempoPct, result, loop: info.loop ?? undefined, partial: partial || undefined, source: ctx.input.status?.source, planId: params.planId, ...(take.length && !partial && !warm ? { take: { notes: take, tempoPct: info.tempoPct, mode: info.mode } } : {}) });
     } catch (e) { console.error(e); return null; }
   }
   const setOpt = patch => { stage.set(patch); const keep = {}; for (const k of ['mode', 'band', 'click', 'otherHand', 'names', 'fingers', 'falling', 'piano', 'speedUp']) if (k in patch) keep[k] = patch[k]; if (Object.keys(keep).length) ctx.set({ live: { ...(ctx.settings.live ?? {}), ...keep } }); refresh(); };
 
   // ---------- top ----------
-  const title = h('div', { style: { 'min-width': 0, flex: '1 1 auto' } }, h('h1.d', piece.title), h('div.sub'));
-  const top = h('header.top', ib('close', 'Leave', () => leave(), { kind: '' }), title, ctx.listening.pill(), ib('settings', 'Options', () => openDrawer()));
+  // Messages live in the top bar, so they never cover the music.
+  const msg = h('div.livemsg', { role: 'status', hidden: true });
+  // Songs the learner knows start without note names. Say so, or it looks as if something is missing.
+  const names = h('div.livemsg', { hidden: true }, h('span', 'Note names are hidden'), h('button', { type: 'button', onclick: () => { setOpt({ names: 'on' }); names.remove(); } }, 'Show names'));
+  const namesGone = saved.names == null && known >= 2 && piece.level <= 2;
+  const title = h('div', { style: { 'min-width': '90px', flex: '0 1 auto' } }, h('h1.d', ctx.tx(piece.title)), h('div.sub'));
+  const top = h('header.top', ib('close', 'Leave', () => leave(), { kind: '' }), title, h('div.said', msg, namesGone ? names : null), ctx.listening.pill(), ib('settings', 'Options', () => openDrawer()));
   const leave = () => { if (params.lesson) ctx.back('path'); else ctx.back('songs'); };
   // ---------- transport ----------
-  const dock = h('div.transport'), runEl = h('span', { style: { 'font-weight': 700, color: 'var(--ok)', 'white-space': 'nowrap' }, 'aria-hidden': 'true' });
+  const dock = h('div.transport'), runEl = h('span.verdict', { 'aria-hidden': 'true' });
+  /** The last note in words, beside the keys: what came, and what was meant. */
+  function verdict(v, streak, midi) {
+    const show = (cls, ic, text) => { runEl.className = `verdict ${cls}`; fill(runEl, ic ? icon(ic, 24) : null, h('span', text)); };
+    const n = v.noteId ? version.notes.find(x => x.id === v.noteId) : null, name = n ? ctx.note(n.name ?? n.midi) : '';
+    if (v.verdict === 'correct') { if (opts.mode === 'wait') msg.hidden = true; show('ok', 'check', streak >= 5 ? `${streak} in a row` : name); }
+    else if (v.verdict === 'early' || v.verdict === 'late') show('near', v.verdict, `${name}, a little ${v.verdict}`);
+    else if (v.verdict === 'wrong' || v.verdict === 'extra') { const got = midi ?? v.midi; show('bad', 'cross', opts.mode === 'wait' || !n ? `That was ${ctx.note(got)}` : got % 12 === n.midi % 12 ? `${name}, but too ${got > n.midi ? 'high' : 'low'}` : `${ctx.note(got)}, not ${name}`); }
+    else if (v.verdict === 'missed' && !runEl.classList.contains('bad')) show('bad', 'ring', `${name} was missing`);
+    else if (v.verdict === 'missed') runEl.classList.remove('bad');
+  }
   const tempo = stepper(opts.tempoPct, { min: 40, max: 100, step: 5, format: v => `${v}%`, sub: v => `${Math.round(version.tempo * v / 100)} bpm`, label: 'tempo', onchange: v => stage.set({ tempoPct: v }) });
   const mode = segmented([['flow', 'Keep going'], ['wait', 'Wait for me']], opts.mode, v => setOpt({ mode: v }), { label: 'How the song moves' });
   const hands = both ? segmented([['RL', 'Both'], ['R', 'Right'], ['L', 'Left']], opts.hands.length > 1 ? 'RL' : opts.hands[0], v => setOpt({ hands: v === 'RL' ? ['R', 'L'] : [v] }), { label: 'Hands' }) : null;
@@ -66,11 +88,12 @@ export function screen(ctx, el, scope, params) {
     loopBtn.setAttribute('aria-pressed', String(!!opts.loop)); loopBtn.lastChild.textContent = opts.loop ? loopText() : 'Loop';
     tempo.set(opts.tempoPct); mode.set(opts.mode); hands?.set(opts.hands.length > 1 ? 'RL' : opts.hands[0]);
   }
-  const num = b => barNumber(version, b), loopText = () => opts.loop.from === opts.loop.to ? `bar ${num(opts.loop.from) || 'one, upbeat'}` : `bars ${num(opts.loop.from) || 1} to ${num(opts.loop.to)}`;
+  const num = b => barNumber(version, b), loopText = () => barsWord(num(opts.loop.from), num(opts.loop.to));
   function drawDock(s = stage?.state ?? 'idle') {
     const big = (name, text, fn) => h('button.playbtn', { type: 'button', onclick: fn }, icon(name, 26), text);
-    if (s === 'playing' || s === 'counting') { fill(dock, big('pause', 'Pause', () => stage.pause()), ib('restart', 'Start again', () => stage.play()), tempo, h('div.grow'), runEl, skipBtn, loopBtnQuiet()); runEl.textContent = ''; }
-    else if (s === 'paused') fill(dock, big('play', 'Carry on', () => stage.resume()), ib('restart', 'Start again', () => stage.play()), tempo, h('div.grow'), btn('Finish here', finishEarly, { kind: 'soft sm' }));
+    names.hidden = s !== 'idle';
+    if (s === 'playing' || s === 'counting') { const good = opts.loop && passes.some(p => p.score >= 85); fill(dock, big('pause', 'Pause', () => stage.pause()), ib('restart', 'Start again', () => stage.play()), tempo, h('div.grow', stage.countEl), runEl, skipBtn, opts.loop && passes.length ? btn('Finish loop', finishLoop, { kind: good ? 'gold sm' : 'soft sm', after: 'next' }) : loopBtnQuiet()); if (s === 'counting') fill(runEl); }
+    else if (s === 'paused') fill(dock, big('play', 'Continue', () => stage.resume()), ib('restart', 'Start again', () => stage.play()), tempo, h('div.grow', stage.countEl), opts.loop && passes.length ? btn('Finish loop', finishLoop, { kind: 'soft sm', after: 'next' }) : btn('Stop here', () => stage.stop(), { kind: 'soft sm' }));
     else if (s === 'demo') fill(dock, big('stop', 'Stop', () => stage.stop()), tempo, h('span', { style: { 'font-weight': 600 } }, 'Listen and watch the keys. Nothing is recorded.'));
     else fill(dock, big('play', 'Play', () => stage.play()), btn('Listen', () => stage.demo(), { icon: 'ear', kind: 'soft', label: 'Listen first' }), mode, tempo, hands, h('div.grow'), bandBtn, loopBtn);
     ctx.remember(s === 'idle' ? null : place());
@@ -79,14 +102,12 @@ export function screen(ctx, el, scope, params) {
   const skipBtn = btn('Go on to the next note', () => { stage.skip(); skipBtn.hidden = true; }, { kind: 'soft sm', after: 'next' }); skipBtn.hidden = true;
   scope.interval(() => { skipBtn.hidden = stage.waited < 9000; }, 500);
   const loopBtnQuiet = () => opts.loop ? h('span.row.g8', { style: { 'font-weight': 600 } }, icon('loop', 20), loopText()) : null;
-  const finishEarly = () => { if (opts.loop && bestPass) { ctx.go('results', { songId: warm ? null : piece.id, warmupId: warm ? piece.id : null, versionId, result: bestPass, take: [], info: { ...opts }, planId: params.planId, lesson: params.lesson }, { replace: true }); } else { stage.stop(); drawDock('idle'); } };
+  const finishLoop = () => { const best = bestRound(passes); stage.stop(); results(best.result, [], { mode: opts.mode, hands: opts.hands, loop: opts.loop, tempoPct: best.tempoPct }); };
   const place = () => warm ? null : { songId: piece.id, versionId, kind: 'live', bar: num(stage.bar()) || 1, params: { hands: opts.hands, tempoPct: opts.tempoPct, loop: opts.loop, wait: opts.mode === 'wait', planId: params.planId } };
   scope.interval(() => { if (stage.state === 'playing') ctx.remember(place()); }, 1500);
 
-  // ---------- messages ----------
-  const msg = h('div.livemsg', { role: 'status', hidden: true });
   let msgTimer = null;
-  function say(text, ms = 2600) { msg.textContent = text; msg.hidden = false; msgTimer?.(); msgTimer = scope.timeout(() => { msg.hidden = true; }, ms); }
+  function say(text, ms = 2600) { msg.textContent = text; msg.hidden = false; names.hidden = true; msgTimer?.(); msgTimer = scope.timeout(() => { msg.hidden = true; }, ms); }
 
   // ---------- loop picking ----------
   let picking = false, first = null;
@@ -96,7 +117,7 @@ export function screen(ctx, el, scope, params) {
     if (picking) say('Tap the first bar, then the last bar.', 60000); else msg.hidden = true;
   }
   function addBarTargets(eng, content) {
-    for (const s of eng.systems) for (const b of s.bars) content.append(h('button.barhit', { type: 'button', tabindex: '-1', 'aria-label': `Bar ${num(b.bar) || 'upbeat'}`, 'data-bar': String(b.bar), style: { left: `${b.x0}px`, width: `${b.x1 - b.x0}px`, top: `${s.top - 18}px`, height: `${s.bottom - s.top + 36}px` }, onclick: () => tapBar(b.bar) }));
+    for (const s of eng.systems) for (const b of s.bars) content.append(h('button.barhit', { type: 'button', tabindex: '-1', 'aria-label': `Bar ${num(b.bar) || 'zero, the start'}`, 'data-bar': String(b.bar), style: { left: `${b.x0}px`, width: `${b.x1 - b.x0}px`, top: `${s.top - 18}px`, height: `${s.bottom - s.top + 36}px` }, onclick: () => tapBar(b.bar) }));
   }
   function tapBar(b) {
     if (!picking) { if (stage.state === 'idle') say('To repeat a part, tap Loop and choose the bars.'); return; }
@@ -112,27 +133,28 @@ export function screen(ctx, el, scope, params) {
     if (stage.state !== 'idle') { if (stage.state === 'demo') stage.stop(); else stage.pause(); }
     const close = () => { drawer?.remove(); drawer = null; };
     const sw = (t, x, key, on = opts[key], set = v => ({ [key]: v })) => setrow(t, x, toggle(on, v => setOpt(set(v)), t));
-    const bars = stepper(opts.loop?.from ?? 0, { min: 0, max: version.bars - 1, step: 1, format: v => `Bar ${num(v) || '0'}`, label: 'first bar', onchange: v => setOpt({ loop: { from: v, to: Math.max(v, opts.loop?.to ?? v) } }) });
-    const bars2 = stepper(opts.loop?.to ?? version.bars - 1, { min: 0, max: version.bars - 1, step: 1, format: v => `Bar ${num(v) || '0'}`, label: 'last bar', onchange: v => setOpt({ loop: { from: Math.min(v, opts.loop?.from ?? 0), to: v } }) });
+    const bars = stepper(opts.loop?.from ?? 0, { min: 0, max: version.bars - 1, step: 1, format: v => num(v) ? `Bar ${num(v)}` : 'Start', label: 'first bar', onchange: v => setOpt({ loop: { from: v, to: Math.max(v, opts.loop?.to ?? v) } }) });
+    const bars2 = stepper(opts.loop?.to ?? version.bars - 1, { min: 0, max: version.bars - 1, step: 1, format: v => num(v) ? `Bar ${num(v)}` : 'Start', label: 'last bar', onchange: v => setOpt({ loop: { from: Math.min(v, opts.loop?.from ?? 0), to: v } }) });
     drawer = h('aside.drawer', { 'aria-label': 'Options' }, h('div.row.between', h('h2.d2', 'Options'), ib('close', 'Close options', close, { kind: '' })),
       h('div', { style: { 'margin-top': '10px' } },
         warm ? null : sw('Backing band', opts.mode === 'wait' ? 'Plays only when the song keeps going' : 'Bass, drums and chords play with you', 'band'),
-        both ? sw('Play the other hand for me', 'When you practise one hand alone', 'otherHand') : null,
+        both ? sw('Play the other hand for me', 'When you practice one hand alone', 'otherHand') : null,
         sw('Metronome', 'A click on every beat', 'click'),
         sw('Note names', `Write ${ctx.names === 'letters' ? 'C, D, E' : 'Do, Re, Mi'} under the notes`, 'names', opts.names !== 'none', v => ({ names: v ? 'on' : 'none' })),
         sw('Finger numbers', 'Which finger to use, 1 is the thumb', 'fingers'),
         sw('Falling notes', 'Notes drop onto the keys below', 'falling'),
         sw('Keys on the screen', 'Shows which key comes next', 'piano'),
         setrow('Loop', opts.loop ? loopText() : 'Repeat only a part', h('div.row.wrap.g8', bars, bars2, opts.loop ? btn('Whole song', () => { setOpt({ loop: null }); close(); }, { kind: 'soft sm' }) : null), true),
-        sw('Speed up by itself', 'In a loop: 5% faster after every good round', 'speedUp')));
+        sw('Speed up by itself', 'In a loop: 5% faster after every good round', 'speedUp'),
+        setrow('What the marks mean', null, legend(), true)));
     act.append(drawer); drawer.querySelector('button').focus();
   }
 
-  const stageBox = h('div', { style: { position: 'relative', 'min-height': 0 } }, stage.el, msg);
+  const stageBox = h('div', { style: { position: 'relative', 'min-height': 0 } }, stage.el);
   const act = h('div.act', top, stageBox, h('div.dock.split', dock, stage.pianoEl));
   act.classList.toggle('falling', opts.falling);
   fill(el, act);
   refresh(); drawDock('idle');
   if (params.demo) scope.timeout(() => stage.demo(), 350);
-  if (params.loop) say(`Looping ${loopText()} at ${opts.tempoPct}%. Press Play.`, 2500);
+  if (params.loop && !params.start) say(`Looping ${loopText()} at ${opts.tempoPct}%. Press Play.`, 2500);
 }

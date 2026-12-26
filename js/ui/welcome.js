@@ -3,6 +3,7 @@ import { h, fill } from './dom.js';
 import { icon } from './icons.js';
 import { btn, link } from './widgets.js';
 import { keysArt, appMark, posture } from './art.js';
+import { PROBLEM } from './listen.js';
 import { runCheck } from './soundcheck.js';
 
 export function screen(ctx, el, scope) {
@@ -30,9 +31,9 @@ export function screen(ctx, el, scope) {
     const mine = me(); mine.defer(() => { ctx.input.cancelCalibrate?.(); ctx.input.stopListening(); });
     const go = async () => {
       fill(acts, link('Skip the sound check', ready));
-      const r = await runCheck(ctx, box, mine); ctx.input.stopListening(); if (mine.closed) return;
-      if (r) { fill(box, h('h1.d1', 'I can hear you'), h('p.big', 'Your piano came through clearly. The microphone is off again until you play.')); fill(acts, btn('Continue', ready, { kind: 'gold xl', after: 'next' })); }
-      else { const refused = ctx.input.status?.problem === 'refused'; fill(box, h('h1.d1', refused ? 'The microphone is blocked' : 'I couldn’t hear the piano well'), h('p.big', refused ? 'Allow it in the iPad’s Settings under the name of this browser, then try again. Or start with the keys on the screen.' : 'Bring the iPad closer and make sure no headphones are plugged into the piano.')); fill(acts, btn('Try again', go, { kind: 'gold', icon: 'restart' }), btn('Use the screen keys', () => { ctx.set({ listenWith: 'screen' }); ready(); }, { kind: 'soft' }), link('Continue anyway', ready)); }
+      const r = await runCheck(ctx, box, mine); ctx.input.stopListening(); if (mine.closed || !r) return;
+      if (r.ok) { fill(box, h('h1.d1', 'I can hear you'), h('p.big', 'Your piano came through clearly. The microphone is off again until you play.')); fill(acts, btn('Continue', ready, { kind: 'gold xl', after: 'next' })); }
+      else { const x = PROBLEM[r.problem]; fill(box, h('h1.d1', x?.title ?? 'I couldn’t hear the piano well'), h('p.big', x ? x.text : 'Bring the iPad closer and make sure no headphones are plugged into the piano.')); fill(acts, btn('Try again', go, { kind: 'gold', icon: 'restart' }), btn('Use the screen keys', () => { ctx.set({ listenWith: 'screen' }); ready(); }, { kind: 'soft' }), link('Continue anyway', ready)); }
     };
     go();
   };

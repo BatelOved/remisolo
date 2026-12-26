@@ -90,7 +90,7 @@ export function screen(ctx, el, scope, params) {
   }
 
   const box = h('div', { style: { position: 'relative', 'min-height': 0, background: 'var(--paper)' } }, view, nudge);
-  const act = h('div.act', h('header.top', ib('close', 'Leave', () => ctx.back('songs'), { kind: '' }), h('div.grow', { style: { 'min-width': 0 } }, h('h1.d', s.title), h('div.sub', s.versionOrder.length > 1 ? versionName(versionId) : s.composer)), h('span.pill', { style: { 'padding-right': '16px' } }, icon('micOff', 20), 'Not listening, no score'), btn('Play live', () => ctx.go('live', { songId: s.id, versionId }, { replace: true }), { kind: 'soft sm', icon: 'play' })), box, h('div.dock', dock));
+  const act = h('div.act', h('header.top', ib('close', 'Leave', () => ctx.back('songs'), { kind: '' }), h('div.grow', { style: { 'min-width': 0 } }, h('h1.d', ctx.tx(s.title)), h('div.sub', s.versionOrder.length > 1 ? versionName(versionId) : s.composer)), h('span.pill', { style: { 'padding-right': '16px' } }, icon('micOff', 20), 'Not listening, no score'), btn('Play live', () => ctx.go('live', { songId: s.id, versionId }, { replace: true }), { kind: 'soft sm', icon: 'play' })), box, h('div.dock', dock));
   fill(el, act); drawBar();
   // Tap the right half for the next page, the left third for the previous one, or swipe.
   let x0 = null;

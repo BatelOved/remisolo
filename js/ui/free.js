@@ -3,6 +3,7 @@ import { h, fill, plural } from './dom.js';
 import { icon } from './icons.js';
 import { btn, ib, askText, confirmBox, segmented } from './widgets.js';
 import { createPiano } from './piano.js';
+import { freshTitle } from './words.js';
 
 const clock = ms => `${Math.floor(ms / 60000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, '0')}`;
 export function screen(ctx, el, scope, params) {
@@ -48,7 +49,7 @@ export function screen(ctx, el, scope, params) {
   function startRec() { stopPlay(); ctx.audio.unlock(); rec = { t0: performance.now(), notes: [], open: new Map() }; time.textContent = '0:00'; draw(); }
   function finishRec(show) {
     if (!rec) return; const r = rec; rec = null;
-    if (r.notes.length) { const lead = r.notes[0].time; r.notes.forEach(n => { n.time -= lead; }); const n = ctx.coach.recordings.list().length + 1; ctx.coach.recordings.save({ title: `Recording ${n}`, notes: r.notes }); if (show) { ctx.toast('Saved. Find it under Recordings.'); } } else if (show) ctx.toast('Nothing was played, so nothing was saved.');
+    if (r.notes.length) { const lead = r.notes[0].time; r.notes.forEach(n => { n.time -= lead; }); ctx.coach.recordings.save({ title: freshTitle(ctx.coach.recordings.list().map(x => x.title)), notes: r.notes }); if (show) { ctx.toast('Saved. Find it under Recordings.'); } } else if (show) ctx.toast('Nothing was played, so nothing was saved.');
     if (show) draw();
   }
   function stopPlay() { playing?.scope.close(); playing = null; ctx.audio.stopAll(); piano.clear(); }

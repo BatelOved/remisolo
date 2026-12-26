@@ -6,7 +6,7 @@ import { KEY_SIGNATURES, label } from '../core/notation.js';
 
 const LETTERS = 'CDEFGAB';
 const SHARP_ORDER = 'FCGDAEB', FLAT_ORDER = 'BEADGCF';
-const HEAD = 1.18, STEM = 0.13, EPS = 1e-6;
+const FINGER = 1.38, HEAD = 1.18, STEM = 0.13, EPS = 1e-6;
 const CLEFS = {
   treble: { glyph: 'gClef', line: 3, bottom: 30, sharps: [0, 1.5, -0.5, 1, 2.5, 0.5, 2], flats: [2, 0.5, 2.5, 1, 3, 1.5, 3.5] },
   bass: { glyph: 'fClef', line: 1, bottom: 18, sharps: [1, 2.5, 0.5, 2, 3.5, 1.5, 3], flats: [3, 1.5, 3.5, 2, 4, 2.5, 4.5] },
@@ -73,7 +73,7 @@ function prepare(version, hand, opt) {
     e.flags = e.length === 'e' ? 1 : e.length === 's' ? 2 : 0;
     e.up = !e.rest && (opt.rhythm || 2 - e.hi < e.lo - 2);
   }
-  // A bar that holds only one rest shows a centred whole-bar rest.
+  // A bar that holds only one rest shows a centered whole-bar rest.
   byBar.forEach(list => { if (list.length === 1 && list[0].rest && !(version.pickup && list[0].bar === 0)) list[0].full = true; });
 
   // Beams
@@ -107,7 +107,7 @@ function prepare(version, hand, opt) {
   }
   for (const e of evs) {
     if (e.rest) continue;
-    // Neighbouring notes in a chord sit on both sides of the stem.
+    // Neighboring notes in a chord sit on both sides of the stem.
     const hs = e.up ? e.heads : [...e.heads].reverse();
     hs.forEach((h, i) => { const p = hs[i - 1]; if (p && Math.abs(p.d - h.d) <= 1 && !p.dx) h.dx = e.up ? 1.06 : -1.06; });
     const width = e.length === 'w' ? GLYPHS.headWhole.w : HEAD;
@@ -153,7 +153,7 @@ function measureBars(version, staves, opt) {
       c.events.push(e);
       let left = e.left, right = e.right;
       if (opt.names !== 'none' && !e.rest) {
-        const w = Math.max(...e.heads.map(h => h.tie ? 0 : label(h.name, opt.names).length)) * 0.78 + 0.5;
+        const w = Math.max(...e.heads.map(h => h.tie ? 0 : label(h.name, opt.names).length)) * 0.55 * Math.max(1.42, 16 / opt.sp) + 0.5;
         left = Math.max(left, w / 2 - HEAD / 2); right = Math.max(right, w / 2 + HEAD / 2);
       }
       c.left = Math.max(c.left, left); c.right = Math.max(c.right, right);
@@ -249,6 +249,7 @@ export function engrave(version, options = {}) {
 
   const out = [], systems = [], notes = new Map(), events = new Map();
   const px = v => f(v * sp);
+  const nameSize = Math.max(1.42, 16 / sp), barSize = Math.max(1.25, 15 / sp);   // never smaller than what can be read from the music stand
   const hair = Math.max(1, Math.round(sp * 0.115)); // staff lines land on whole pixels so they stay crisp
   const glyph = (name, x, y, cls = '', scale = 1) => `<path${cls ? ` class="${cls}"` : ''} transform="translate(${px(x)} ${px(y)}) scale(${f(sp * scale)})" d="${GLYPHS[name].d}"/>`;
   const rect = (x, y, w, h, cls) => `<rect class="${cls}" x="${px(x)}" y="${px(y)}" width="${px(w)}" height="${px(h)}"/>`;
@@ -292,18 +293,20 @@ export function engrave(version, options = {}) {
       for (const e of mine) {
         if (e.rest) continue;
         e.fingersShown = opt.fingers ? e.heads.filter(h => h.finger && !e.tiedFrom).map(h => h.finger) : [];
-        const size = e.fingersShown.length * 1.25;
-        if (above) { e.markY = Math.min(e.top, -0.2) - 0.55; top = Math.min(top, e.markY - Math.max(size, opt.marks ? 1.3 : 0)); bottom = Math.max(bottom, e.bottom); }
-        else { e.markY = Math.max(e.bottom, 4.2) + 0.55; bottom = Math.max(bottom, e.markY + Math.max(size, opt.marks ? 1.3 : 0)); top = Math.min(top, e.top); }
+        const size = Math.max(e.fingersShown.length * FINGER, opt.marks ? 1.3 : 0);
+        if (above) { e.markY = Math.min(e.top, -0.2) - 0.55; top = Math.min(top, e.zone = e.markY - size); bottom = Math.max(bottom, e.bottom); }
+        else { e.markY = Math.max(e.bottom, 4.2) + 0.55; bottom = Math.max(bottom, e.zone = e.markY + size); top = Math.min(top, e.top); }
       }
       for (const t of s.triplets) {
         if (!x.has(t[0].id)) continue;
-        if (t.find(e => !e.rest)?.up ?? true) top = Math.min(top, Math.min(...t.map(e => e.top)) - 2.1);
-        else bottom = Math.max(bottom, Math.max(...t.map(e => e.bottom)) + 1.6);
+        // The 3 stands outside the finger numbers, so they never touch.
+        t.up = t.find(e => !e.rest)?.up ?? true; const shared = t.up === above;
+        t.y = t.up ? Math.min(...t.map(e => shared ? e.zone ?? e.top : e.top)) - 0.35 : Math.max(...t.map(e => shared ? e.zone ?? e.bottom : e.bottom)) + 1.35;
+        if (t.up) top = Math.min(top, t.y - 1.75); else bottom = Math.max(bottom, t.y + 0.25);
       }
       const tall = opt.names === 'none' ? 0 : Math.max(0, ...mine.filter(e => !e.rest && !e.tiedFrom).map(e => e.heads.length));
-      const nameY = bottom + 1.25;
-      if (tall) bottom = nameY + (tall - 1) * 1.45 + 0.35;
+      const nameY = bottom + nameSize * 0.88;
+      if (tall) bottom = nameY + (tall - 1) * (nameSize + 0.05) + 0.35;
       return { s, mine, top, bottom, nameY, tall };
     });
     const snap = v => Math.round(v * sp) / sp;
@@ -336,7 +339,7 @@ export function engrave(version, options = {}) {
       }
       if (li === 0 && timeW) g.push(`<g class="gl">${digits(version.time[0], cx + 1, ys[i] + 1)}${digits(version.time[1], cx + 1, ys[i] + 3)}</g>`);
     });
-    if (opt.numbers && barNumber(version, line[0].bar) > 0) g.push(`<text class="bn" x="${px(left + 0.1)}" y="${px(sysTop - (staves[0].clef === 'treble' ? 1.75 : 0.9))}" font-size="${px(1.25)}">${barNumber(version, line[0].bar)}</text>`);
+    if (opt.numbers && barNumber(version, line[0].bar) > 0) g.push(`<text class="bn" x="${px(left + 0.1)}" y="${px(sysTop - (staves[0].clef === 'treble' ? 1.75 : 0.9))}" font-size="${px(barSize)}">${barNumber(version, line[0].bar)}</text>`);
     // Bar lines
     if (!opt.bare) edges.forEach((e, i) => {
       const top = opt.rhythm ? sysTop + 1 : sysTop, h = opt.rhythm ? 2 : sysBottom - sysTop;
@@ -377,12 +380,12 @@ export function engrave(version, options = {}) {
         events.set(e.id, { x: cx * sp, markY: (oy + e.markY) * sp, above, system: li });
         if (e.fingersShown.length) {
           const list = above ? [...e.fingersShown].reverse() : [...e.fingersShown].reverse();
-          const fy = above ? e.markY - (list.length - 1) * 1.25 : e.markY + 1;
-          parts.push(`<g class="fg">${list.map((n, j) => glyph(`finger${n}`, cx - 0.31, oy + fy + j * 1.25)).join('')}</g>`);
+          const fy = above ? e.markY - (list.length - 1) * FINGER : e.markY + 1.1;
+          parts.push(`<g class="fg">${list.map((n, j) => glyph(`finger${n}`, cx - 0.31 * 1.12, oy + fy + j * FINGER, '', 1.12)).join('')}</g>`);
         }
         if (opt.names !== 'none' && !e.tiedFrom) {
           const list = [...e.heads].reverse();
-          parts.push(`<g class="nn">${list.map((h, j) => `<text x="${px(cx)}" y="${px(oy + nameY + j * 1.45)}" font-size="${px(1.42)}" text-anchor="middle">${label(h.name, opt.names)}</text>`).join('')}</g>`);
+          parts.push(`<g class="nn">${list.map((h, j) => `<text x="${px(cx)}" y="${px(oy + nameY + j * (nameSize + 0.05))}" font-size="${px(nameSize)}" text-anchor="middle">${label(h.name, opt.names)}</text>`).join('')}</g>`);
         }
         g.push(`<g class="ev" data-e="${e.id}">${parts.join('')}</g>`);
       }
@@ -409,9 +412,8 @@ export function engrave(version, options = {}) {
       for (const t of s.triplets) {
         if (!x.has(t[0].id)) continue;
         const beamed = t[0].beam && t.every(e => e.beam === t[0].beam) && t[0].beam.length === t.length;
-        const up = t.find(e => !e.rest)?.up ?? true;
+        const { up, y: ty } = t;
         const xa = x.get(t[0].id), xb = x.get(t.at(-1).id) + t.at(-1).width, mid = (xa + xb) / 2;
-        const ty = up ? Math.min(...t.map(e => e.top)) - 0.35 : Math.max(...t.map(e => e.bottom)) + 1.35;
         if (!beamed) {
           const by = ty - 0.5, hook = up ? 0.7 : -0.7;
           g.push(`<path class="br" d="M${px(xa)} ${px(oy + by + hook)}V${px(oy + by)}H${px(mid - 0.8)}M${px(mid + 0.8)} ${px(oy + by)}H${px(xb)}V${px(oy + by + hook)}" stroke-width="${px(0.13)}"/>`);

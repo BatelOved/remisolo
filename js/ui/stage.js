@@ -3,13 +3,22 @@
 import { h, fill, svg, createScope, reducedMotion } from './dom.js';
 import { engrave, barAt, barStart } from './engrave.js';
 import { createPiano, rangeFor, isBlack } from './piano.js';
+import { icon } from './icons.js';
+import { countKeys } from './widgets.js';
+import { playedTempo, replayTimeline, looksWaited } from './words.js';
 import { createJudge } from '../engine/judge.js';
 
-const MARKS = { ok: 'm-6 0 4 4 8-9', no: 'm-5-5 10 10m0-10-10 10', mi: 'm-6 0h12', un: 'm-6 0h12' };
-const KIND = { correct: 'ok', early: 'ok', late: 'ok', wrong: 'no', missed: 'mi', unsure: 'un' };
+// Marks above the notes. Early and late are right notes: a check with an arrow to the side they leaned to.
+const MARKS = { ok: 'M-6 0-2 4 6-5', ea: 'M-2 0 1.5 3.5 8-4.500M-5 0h-7M-8.500-3.500-12 0l3.500 3.500', la: 'M-8 0-4.500 3.500 2-4.500M5 0h7M8.500-3.500 12 0 8.500 3.500', no: 'M-5-5 5 5M5-5-5 5', mi: 'M-5 0a5 5 0 1 0 10 0a5 5 0 1 0-10 0', un: 'M-6 0h12' };
+const KIND = { correct: 'ok', early: 'ea', late: 'la', wrong: 'no', missed: 'mi', unsure: 'un' };
+const STATES = ['correct', 'early', 'late', 'wrong', 'missed', 'unsure'];
+const BLOCKED = ['refused', 'unsupported', 'interrupted'];
+/** What the marks mean, for the replay and the options. */
+export const legend = () => h('div.legend', [['ok', 'check', 'right'], ['near', 'early', 'a little early'], ['near', 'late', 'a little late'], ['bad', 'cross', 'wrong key'], ['bad', 'ring', 'missed'], ['unsure', 'unsure', 'not heard clearly']].map(([c, i, t]) => h('span', { style: { color: `var(--${c})` } }, icon(i, 22), t)));
 
 /**
- * cfg: { version, hands, sp, onEnd(result, take, info), onPass(result, info), onState(state), judge: true, compact }
+ * cfg: { version, hands, sp, onEnd(result, take, info), onPass(result, info), onState(state), onProblem(problem) }
+ * countEl shows the count-in; the caller places it where it covers no music.
  * state.opts: { mode:'flow'|'wait', tempoPct, band, click, otherHand, countIn, loop:{from,to}|null, speedUp, names, fingers, falling, piano }
  */
 export function createStage(ctx, scope, cfg) {
@@ -17,14 +26,14 @@ export function createStage(ctx, scope, cfg) {
   const opts = { mode: 'flow', tempoPct: 100, band: false, click: false, otherHand: false, countIn: 1, loop: null, speedUp: false, names: 'none', fingers: true, falling: false, piano: true, hands: version.hands, ...cfg.opts };
   let state = 'idle';           // idle | counting | playing | paused | demo | done
   let run = null, player = null, judge = null, eng = null, piano = null, take = [], pos = startPos(), shown = pos;
-  let streak = 0, lastSystem = -1, laneEl = null, laneScale = 0, resumeCancel = null;
+  let speeds = [], streak = 0, lastSystem = -1, laneEl = null, laneScale = 0, resumeCancel = null;
   const painted = new Map(), held = new Map();
 
   const sheet = h('div.sheet', { style: { overflow: 'auto', height: '100%' } });
   const pianoBox = h('div.keysbox');
   const fallBox = h('div.fallbox');
   const count = h('div.count');
-  const wrap = h('div', { style: { position: 'relative', height: '100%', display: 'grid', 'grid-template-rows': 'minmax(0,1fr)', background: 'var(--paper)' } }, sheet, count);
+  const wrap = h('div', { style: { position: 'relative', height: '100%', display: 'grid', 'grid-template-rows': 'minmax(0,1fr)', background: 'var(--paper)' } }, sheet);
   const cursor = h('div.cursor');
   const content = h('div', { style: { position: 'relative', margin: '0 auto' } });
   sheet.append(content);
@@ -49,7 +58,10 @@ export function createStage(ctx, scope, cfg) {
     const w = Math.max(320, box.width || 1100), sp = cfg.sp ?? (w < 900 ? 9.5 : version.hands.length > 1 ? 11 : 12.5);
     const falling = opts.falling;
     wrap.style.gridTemplateRows = falling ? 'auto minmax(0,1fr)' : 'minmax(0,1fr)';
-    eng = engrave(version, { width: Math.min(w - 32, cfg.maxWidth ?? 1500), sp: falling ? sp * 0.84 : sp, names: opts.names === 'none' ? 'none' : ctx.names, fingers: opts.fingers, marks: true, single: falling, stretch: 1.25, margin: 1.4, ...cfg.engrave });
+    const draw = sp => engrave(version, { width: Math.min(w - 32, cfg.maxWidth ?? 1500), sp, names: opts.names === 'none' ? 'none' : ctx.names, fingers: opts.fingers, marks: true, single: falling, stretch: 1.25, margin: 1.4, ...cfg.engrave });
+    eng = draw(falling ? sp * 0.84 : sp);
+    // Two whole lines should fit, so the next line can be read ahead. The music gets a little smaller for it, never tiny.
+    if (!falling && box.height > 0 && !fits(eng, box.height)) for (let s = sp - 0.4; s >= 8.6; s -= 0.4) { const e = draw(s); if (fits(e, box.height)) { eng = e; break; } }
     content.style.width = `${eng.width}px`; content.style.height = `${eng.height}px`;
     content.style.marginTop = falling ? '0' : `${Math.max(0, (box.height - eng.height) / 2 * (eng.height < box.height * 0.8 ? 0.8 : 0))}px`;
     fill(content, cursor, svg(eng.svg));
@@ -65,6 +77,7 @@ export function createStage(ctx, scope, cfg) {
     place(shown, true); hinted = ''; showNext();   // the new keyboard starts dark
     cfg.onLayout?.(eng, content);
   }
+  const fits = (e, room) => { const s = e.systems[1] ?? e.systems[0]; return s.y + s.height <= room - 2; };
   function shadeLoop() {
     for (const s of eng.systems) {
       const inside = s.bars.filter(b => b.bar >= opts.loop.from && b.bar <= opts.loop.to);
@@ -103,8 +116,13 @@ export function createStage(ctx, scope, cfg) {
     if (system !== lastSystem) {
       cursor.style.height = `${s.bottom - s.top + pad() * 2}px`;
       if (!opts.falling) {
-        const room = sheet.clientHeight, top = Math.max(0, s.y + (content.offsetTop || 0) - Math.max(10, (room - s.height) * (eng.systems.length > 1 && room > s.height * 1.7 ? 0.06 : 0.4)));
+        // Whole lines only: this one and as many of the next as fit.
+        const room = sheet.clientHeight, off = content.offsetTop || 0; let last = system;
+        while (eng.systems[last + 1] && eng.systems[last + 1].y + eng.systems[last + 1].height - s.y <= room - 2) last++;
+        const spare = room - (eng.systems[last].y + eng.systems[last].height - s.y), end = Math.max(0, sheet.scrollHeight - room);
+        const top = Math.max(0, Math.min(end, s.y + off - Math.min(spare / 2, last > system ? 24 : spare * 0.4)));
         sheet.scrollTo({ top, behavior: jump || reducedMotion() ? 'auto' : 'smooth' });
+        content.querySelectorAll('.sy').forEach((g, i) => { const v = eng.systems[i], y = v.y + off; g.classList.toggle('cut', i !== system && y + v.height > top + 4 && y < top + room - 4 && (y < top - 3 || y + v.height > top + room + 3)); });
       }
       lastSystem = system;
     }
@@ -112,21 +130,21 @@ export function createStage(ctx, scope, cfg) {
   const noteEl = id => content.querySelectorAll(`.nt[data-n="${id}"]`);
   function paintNote(id, verdict) {
     painted.set(id, verdict);
-    for (const el of noteEl(id)) { el.classList.remove('correct', 'early', 'late', 'wrong', 'missed', 'unsure'); el.classList.add(verdict); }
+    for (const el of noteEl(id)) { el.classList.remove(...STATES); el.classList.add(verdict); }
     laneEl?.querySelector(`[data-n="${id}"]`)?.classList.add(verdict);
     const evId = id.split('.')[0], spot = eng?.events.get(evId), ev = content.querySelector(`.ev[data-e="${evId}"]`);
     if (!spot || !ev) return;
     const all = version.notes.filter(n => n.eventId === evId).map(n => KIND[painted.get(n.id)]).filter(Boolean);
-    const worst = ['no', 'mi', 'un', 'ok'].find(k => all.includes(k));
+    const worst = ['no', 'mi', 'ea', 'la', 'un', 'ok'].find(k => all.includes(k));
     ev.classList.add('judged'); ev.querySelector('.mk')?.remove();
-    ev.append(svg(`<svg xmlns="http://www.w3.org/2000/svg"><path class="mk ${worst}" d="M${spot.x.toFixed(1)} ${(spot.markY + (spot.above ? -7 : 7)).toFixed(1)}${MARKS[worst]}"/></svg>`).firstElementChild);
+    ev.append(svg(`<svg xmlns="http://www.w3.org/2000/svg"><path class="mk ${worst}" transform="translate(${spot.x.toFixed(1)} ${(spot.markY + (spot.above ? -7 : 7)).toFixed(1)})" d="${MARKS[worst]}"/></svg>`).firstElementChild);
   }
   function clearPaint() {
     painted.clear();
     content.querySelectorAll('.mk').forEach(e => e.remove());
     content.querySelectorAll('.judged').forEach(e => e.classList.remove('judged'));
-    content.querySelectorAll('.nt').forEach(e => e.classList.remove('correct', 'early', 'late', 'wrong', 'missed', 'unsure', 'now'));
-    laneEl?.querySelectorAll('.fn').forEach(e => e.classList.remove('correct', 'early', 'late', 'wrong', 'missed', 'unsure'));
+    content.querySelectorAll('.nt').forEach(e => e.classList.remove(...STATES));
+    laneEl?.querySelectorAll('.fn').forEach(e => e.classList.remove(...STATES));
     piano?.clear();
   }
   /** Lights the keys that come next. */
@@ -152,7 +170,7 @@ export function createStage(ctx, scope, cfg) {
   function begin() {
     end();
     run = scope.child();
-    clearPaint(); hinted = ''; take = []; streak = 0; held.clear(); pos = startPos();
+    clearPaint(); hinted = ''; take = []; streak = 0; held.clear(); pos = startPos(); speeds = [{ from: pos, pct: opts.tempoPct }];
     run.at = 0; run.hit = new Set(); run.started = performance.now();
     lastSystem = -1; place(pos);
     ctx.wake(run);
@@ -164,28 +182,37 @@ export function createStage(ctx, scope, cfg) {
     ctx.audio.unlock();
     begin();
     judge = newJudge();
-    ctx.listening.begin(run, { onBackground: () => pause() });
+    const mineRun = run, ready = ctx.listening.begin(run, { onBackground: () => pause() });
     run.listen(ctx.input, 'note', onNote);
+    run.listen(ctx.input, 'status', () => blocked());
     if (opts.mode === 'wait') startWait(); else startFlow();
+    Promise.resolve(ready).then(() => { if (run === mineRun) blocked(); });
   }
+  /** The microphone is gone while the song needs it: the song waits instead of running on unheard. */
+  function blocked() {
+    const s = ctx.input.status ?? {};
+    if (document.hidden || s.source === 'cable' || s.micOn || !BLOCKED.includes(s.problem) || !ctx.listening.active || !['playing', 'counting'].includes(state)) return false;
+    pause(); cfg.onProblem?.(s.problem); return true;
+  }
+  /** By microphone the app counts in without a sound, so it cannot hear itself. */
+  const byEar = () => ctx.listening.active && ctx.input.status?.source !== 'cable';
   function startFlow() {
-    player = ctx.audio.createPlayer(version, { tempo: bpm(), hands: opts.otherHand ? others() : [], band: opts.band, click: opts.click, loop: opts.loop, countIn: opts.countIn, loopGap: opts.loop ? version.barLen : 0 });
+    player = ctx.audio.createPlayer(version, { tempo: bpm(), hands: opts.otherHand ? others() : [], band: opts.band, click: opts.click, loop: opts.loop, countIn: opts.countIn, countInClick: !byEar(), loopGap: opts.loop ? version.barLen : 0 });
     const p = player;
     run.defer(() => p.stop());
     let passes = 0;
     p.on('loop', () => { finishPass(++passes); });
     p.on('end', () => { if (state === 'playing' || state === 'counting') finish(); });
     if (opts.countIn) setState('counting'); else setState('playing');
-    let lastBeat = null, expected = '';
+    let lastBeat = null, expected = ''; const lead = countBeats();
     run.frame(() => {
       if (state === 'paused' || player !== p) return;
       pos = p.position();
       const left = startPos() - pos;
       if (state === 'counting') {
-        const unit = 4 / version.time[1] * (version.time[1] === 8 && version.time[0] % 3 === 0 && version.time[0] > 3 ? 3 : 1);
-        const n = Math.ceil(left / unit - 0.02);
-        if (n !== lastBeat) { lastBeat = n; fill(count, n > 0 ? h('span', String(n)) : null); }
-        if (left <= 0.02) { fill(count); setState('playing'); }
+        const at = lead.filter(b => b.q <= pos + 0.02).length - 1;
+        if (at !== lastBeat) { lastBeat = at; showCount(lead.map(b => b.n), at); }
+        if (left <= 0.02) { showCount(); setState('playing'); }
       }
       place(pos);
       if (state === 'playing') applyVerdicts(judge.advance(pos));
@@ -194,6 +221,17 @@ export function createStage(ctx, scope, cfg) {
       if (key !== expected) { expected = key; ctx.input.setExpected?.(due); }
     });
     p.start();
+  }
+  const countUnit = () => 4 / version.time[1] * (version.time[1] === 8 && version.time[0] % 3 === 0 && version.time[0] > 3 ? 3 : 1);
+  /** The beats before the music starts, with their real numbers in the bar: an upbeat on 4 is counted "1 2 3". */
+  function countBeats() {
+    const unit = countUnit(), zero = version.pickup || 0, from = startPos(), perBar = Math.round(version.barLen / unit), out = [];
+    for (let k = Math.ceil((from - opts.countIn * version.barLen - zero) / unit - 1e-6); zero + k * unit < from - 1e-6; k++) out.push({ q: zero + k * unit, n: ((k % perBar) + perBar) % perBar + 1 });
+    return out;
+  }
+  function showCount(numbers, at) {
+    fill(count, numbers ? countKeys(numbers, at) : null);
+    if (numbers && at >= 0 && !reducedMotion()) cursor.animate?.([{ opacity: 1 }, { opacity: 0.6 }], { duration: 260 });
   }
   function startWait() {
     const list = mine(), groups = [];
@@ -234,10 +272,10 @@ export function createStage(ctx, scope, cfg) {
         const n = version.notes.find(x => x.id === v.noteId);
         for (const x of version.notes) if (x === n || (x.midi === n.midi && Math.abs(x.start - n.start) < 1e-3 && opts.hands.includes(x.hand))) paintNote(x.id, v.verdict);
       }
-      if (good) { streak++; if (piano?.has(v.midi)) piano.flash(v.midi, 'ok'); }
+      if (good) { streak++; if (piano?.has(v.midi)) piano.flash(v.midi, v.verdict === 'correct' ? 'ok' : v.verdict, v.verdict === 'correct' ? 450 : 650); }
       else if (v.verdict === 'wrong' || v.verdict === 'extra') { streak = 0; if (piano && midi != null) piano.flash(midi, 'bad', 600); cfg.onWrong?.(midi, v); }
       else if (v.verdict === 'missed') streak = 0;
-      cfg.onVerdict?.(v, streak);
+      cfg.onVerdict?.(v, streak, midi);
     }
   }
   function advanceWait(out) {
@@ -256,20 +294,21 @@ export function createStage(ctx, scope, cfg) {
     if (opts.otherHand) playOthers(from + 0.02, next.start + 0.02);
     pos = next.start; expectGroup(); run.timeout(() => showNext(), 180);
   }
-  const info = () => ({ tempoPct: opts.tempoPct, mode: opts.mode, hands: opts.hands, loop: opts.loop });
+  const info = () => ({ tempoPct: opts.mode === 'wait' ? opts.tempoPct : playedTempo(speeds, endPos()), mode: opts.mode, hands: opts.hands, loop: opts.loop });
   function finishPass() {
     applyVerdicts(judge.advance(endPos() + 9));
     const r = judge.result();
-    const before = opts.tempoPct;
+    const before = opts.tempoPct, was = info();
     if (opts.speedUp && r.score >= 85 && opts.tempoPct < 100) { opts.tempoPct = Math.min(100, opts.tempoPct + 5); player.setTempo(bpm()); judge.setTempo(bpm()); }
-    cfg.onPass?.(r, { ...info(), faster: opts.tempoPct > before, take: take.slice() });
+    speeds = [{ from: startPos(), pct: opts.tempoPct }];
+    cfg.onPass?.(r, { ...was, faster: opts.tempoPct > before, nextPct: opts.tempoPct, take: take.slice() });
     run.timeout(() => clearPaint(), 0); take = []; judge = newJudge(); streak = 0;
   }
   function finish() {
     if (opts.mode !== 'wait') applyVerdicts(judge.advance(endPos() + 9));
-    const r = judge.result(), t = take.map(({ at, ...x }) => ({ ...x, start: Math.round(x.start * 1000) / 1000, dur: Math.round(x.dur * 1000) / 1000 }));
+    const r = judge.result(), was = info(), t = take.map(({ at, ...x }) => ({ ...x, start: Math.round(x.start * 1000) / 1000, dur: Math.round(x.dur * 1000) / 1000 }));
     end(); setState('done'); place(startPos());
-    cfg.onEnd?.(r, t, info());
+    cfg.onEnd?.(r, t, was);
   }
   function pause() {
     if (state === 'demo') { stop(); return; }
@@ -282,14 +321,16 @@ export function createStage(ctx, scope, cfg) {
     const mineRun = run;
     ctx.audio.unlock();
     const ready = ctx.listening.resume();
-    if (opts.mode === 'wait') { setState('playing'); return; }
+    if (opts.mode === 'wait') { setState('playing'); run.stepAt = performance.now(); await ready; if (run === mineRun) blocked(); return; }
     await Promise.race([ready, new Promise(r => setTimeout(r, 2500))]);
     if (run !== mineRun || state !== 'paused') return;
-    let n = Math.min(4, version.time[0]); const beat = quarterMs() * 4 / version.time[1];
+    const s = ctx.input.status ?? {};
+    if (ctx.listening.active && s.source === 'none' && BLOCKED.includes(s.problem)) { ctx.listening.pause(); cfg.onProblem?.(s.problem); return; }
+    const total = Math.min(4, Math.round(version.barLen / countUnit())), beat = quarterMs() * countUnit(); let n = total;
     const tick = () => {
       if (run !== mineRun) return;
       if (n <= 0) { fill(count); resumeCancel = null; player?.resume(); setState(pos < startPos() ? 'counting' : 'playing'); return; }
-      fill(count, h('span', String(n))); n--; resumeCancel = run.timeout(tick, beat);
+      showCount(Array.from({ length: total }, (_, i) => i + 1), total - n); n--; resumeCancel = run.timeout(tick, beat);
     };
     tick();
   }
@@ -306,34 +347,38 @@ export function createStage(ctx, scope, cfg) {
     const hide = () => { if (document.hidden) stop(); }; run.on(document, 'visibilitychange', hide);
     p.start();
   }
-  /** Plays back a recorded take and shows its marks as they happen. */
-  function replay(notes) {
+  /** Plays back a recorded take to its last note and shows its marks as they happen. waited: it was played in "Wait for me". */
+  function replay(notes, { waited } = {}) {
     ctx.audio.unlock(); begin();
-    const list = [...notes].sort((a, b) => a.start - b.start), heard = new Map(list.filter(n => n.noteId).map(n => [n.noteId, n]));
-    const marks = mine().map(n => { const t = heard.get(n.id); return { id: n.id, start: t ? Math.max(n.start, t.start) : n.start + 0.4, verdict: t?.verdict ?? 'missed' }; }).sort((a, b) => a.start - b.start);
-    player = ctx.audio.createPlayer(version, { tempo: bpm(), hands: [], band: false, click: false, loop: null, countIn: 0 });
-    const p = player; run.defer(() => p.stop());
-    let i = 0, j = 0, on = [];
+    const quarter = quarterMs() / 1000, written = new Map(version.notes.map(n => [n.id, n.start]));
+    const slow = waited ?? looksWaited(notes, written, quarter), line = replayTimeline(notes, { written, quarter, length: version.length, waited: slow });
+    const heard = new Map(line.keys.filter(k => k.note.noteId).map(k => [k.note.noteId, k])), points = line.points;
+    const reach = q => { const p = points.find(p => p.q >= q - 1e-6); return p ? p.at : line.end; };   // when the cursor gets to a note nobody played
+    const marks = mine().map(n => { const k = heard.get(n.id); return { id: n.id, at: k ? k.at : slow ? reach(n.start) : (n.start + 0.4) * quarter, verdict: k?.note.verdict ?? 'missed' }; }).sort((a, b) => a.at - b.at);
+    let i = 0, j = 0, p = 0, on = [], t0 = 0;
     setState('demo');
     run.on(document, 'visibilitychange', () => { if (document.hidden) stop(); });
-    p.on('end', () => { if (state === 'demo') { while (j < marks.length) paintNote(marks[j].id, marks[j++].verdict); end(); setState('done'); } });
-    run.frame(() => {
-      if (player !== p) return;
-      pos = p.position(); place(pos);
-      while (i < list.length && list[i].start <= pos) { const n = list[i++]; ctx.audio.playNote(n.midi, { velocity: n.velocity || 80, dur: Math.max(0.15, n.dur * quarterMs() / 1000) }); piano?.set(n.midi, n.verdict === 'wrong' || n.verdict === 'extra' ? 'bad' : 'ok'); on.push({ midi: n.midi, to: n.start + Math.max(0.25, n.dur) }); }
-      on = on.filter(x => { if (x.to > pos) return true; piano?.set(x.midi, null); return false; });
-      while (j < marks.length && marks[j].start <= pos) paintNote(marks[j].id, marks[j++].verdict);
+    run.frame(now => {
+      t0 ||= now + 250; const t = (now - t0) / 1000;
+      while (p < points.length - 1 && points[p + 1].at <= t) p++;
+      const a = points[p], b = points[p + 1];
+      pos = slow || !b ? a.q : a.q + (b.q - a.q) * Math.max(0, t - a.at) / (b.at - a.at);
+      place(slow ? shown + (pos - shown) * (Math.abs(pos - shown) > 3 ? 1 : 0.25) : pos);
+      while (i < line.keys.length && line.keys[i].at <= t) { const { note: n } = line.keys[i++], dur = Math.max(0.15, n.dur * quarter); ctx.audio.playNote(n.midi, { velocity: n.velocity || 80, dur }); piano?.set(n.midi, n.verdict === 'wrong' || n.verdict === 'extra' ? 'bad' : n.verdict === 'early' || n.verdict === 'late' ? n.verdict : 'ok'); on = on.filter(x => x.midi !== n.midi); on.push({ midi: n.midi, to: t + Math.max(0.25, dur) }); }
+      on = on.filter(x => { if (x.to > t) return true; piano?.set(x.midi, null); return false; });
+      while (j < marks.length && marks[j].at <= t) paintNote(marks[j].id, marks[j++].verdict);
+      if (t > line.end + 0.5) { while (j < marks.length) paintNote(marks[j].id, marks[j++].verdict); piano?.clear(); end(); setState('done'); }
     });
-    p.start();
   }
   function stop() { end(); ctx.audio.stopAll(); pos = startPos(); setState('idle'); hinted = ''; clearPaint(); lastSystem = -1; place(pos); showNext(); }
 
   const ro = new ResizeObserver(() => { const w = sheet.clientWidth, hh = wrap.clientHeight; if (w && (w !== ro.w || Math.abs(hh - ro.h) > 2)) { ro.w = w; ro.h = hh; layout(); } });
   ro.observe(wrap);
+  for (const t of ['pointerdown', 'wheel', 'touchmove']) scope.on(sheet, t, () => content.querySelectorAll('.sy.cut').forEach(g => g.classList.remove('cut')), { passive: true });   // looking around by hand shows everything
   scope.defer(() => { ro.disconnect(); end(); ctx.audio.stopAll(); });
 
   return {
-    el: wrap, pianoEl: pianoBox, opts,
+    el: wrap, pianoEl: pianoBox, countEl: count, opts,
     get state() { return state; }, get engraving() { return eng; }, get position() { return pos; }, get streak() { return streak; }, get take() { return take; },
     play, pause, resume, stop, demo, replay, paintNote, clearPaint, layout, content,
     /** Wait mode: goes past a step that was not heard. It never lowers the score. */
@@ -346,7 +391,7 @@ export function createStage(ctx, scope, cfg) {
       const soft = Object.keys(patch).every(k => ['names', 'fingers', 'falling', 'piano', 'speedUp', 'click'].includes(k));
       const tempoOnly = Object.keys(patch).every(k => k === 'tempoPct');
       Object.assign(opts, patch);
-      if (tempoOnly) { player?.setTempo(bpm()); judge?.setTempo(bpm()); return; }
+      if (tempoOnly) { if (run && speeds.length) speeds.push({ from: Math.max(startPos(), pos), pct: opts.tempoPct }); player?.setTempo(bpm()); judge?.setTempo(bpm()); return; }
       if (!soft && state !== 'idle') { end(); ctx.audio.stopAll(); clearPaint(); setState('idle'); }
       if (!soft) { pos = startPos(); shown = pos; }
       hinted = ''; if (eng) layout();

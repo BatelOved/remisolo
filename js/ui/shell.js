@@ -3,7 +3,7 @@ import { h, fill, createScope } from './dom.js';
 import { icon } from './icons.js';
 import { appMark } from './art.js';
 import { toast, dialog, btn, closeDialogs } from './widgets.js';
-import { createListening } from './listen.js';
+import { createListening, PROBLEM } from './listen.js';
 import { cheer, endCheer } from './cheer.js';
 import { label } from '../core/notation.js';
 import * as home from './home.js';
@@ -17,14 +17,15 @@ import * as free from './free.js';
 import * as progressScreen from './progress.js';
 import * as settings from './settings.js';
 import * as welcome from './welcome.js';
+import * as check from './pianocheck.js';
 
 const SCREENS = {
   today: home.screen, path: path.screen, lesson: path.lesson, songs: songs.screen, song: songs.song, live: live.screen, sheet: sheet.screen, results: results.screen, replay: results.replay,
-  practice: practice.screen, notes: practice.notes, reading: practice.reading, ear: practice.ear, warmups: practice.warmups, free: free.screen, progress: progressScreen.screen, settings: settings.screen, welcome: welcome.screen
+  practice: practice.screen, notes: practice.notes, reading: practice.reading, ear: practice.ear, warmups: practice.warmups, free: free.screen, progress: progressScreen.screen, settings: settings.screen, welcome: welcome.screen, check: check.screen
 };
-const NAV = [['today', 'Today', 'today', 1], ['path', 'Path', 'path', 1], ['songs', 'Songs', 'songs', 0], ['practice', 'Practise', 'practice', 1], ['progress', 'Progress', 'progress', 1], ['settings', 'Settings', 'settings', 0]];
+const NAV = [['today', 'Today', 'today', 1], ['path', 'Path', 'path', 1], ['songs', 'Songs', 'songs', 0], ['practice', 'Practice', 'practice', 1], ['progress', 'Progress', 'progress', 1], ['settings', 'Settings', 'settings', 0]];
 const PARENT = { song: 'songs' };
-const FULL = new Set(['lesson', 'live', 'sheet', 'results', 'replay', 'notes', 'reading', 'ear', 'free', 'welcome']);
+const FULL = new Set(['lesson', 'live', 'sheet', 'results', 'replay', 'notes', 'reading', 'ear', 'free', 'welcome', 'check']);
 const PLACE = 'remisolo.place';
 
 export function start({ music, coach, audio, input, theme, soundProblem }) {
@@ -55,11 +56,14 @@ export function start({ music, coach, audio, input, theme, soundProblem }) {
     /** Remembers where the learner was, for an accidental reload. */
     remember(data) { try { if (data) sessionStorage.setItem(PLACE, JSON.stringify({ ...data, at: Date.now() })); else sessionStorage.removeItem(PLACE); } catch { /* storage may be off */ } },
     async connectCable() {
-      let r; try { r = await input.connectCable(); } catch { r = 'refused'; }
+      let r; const slow = setTimeout(() => toast('Looking for the piano. If the browser asks, choose Allow.', 7000), 900);
+      try { r = await input.connectCable(); } catch { r = 'refused'; }
+      clearTimeout(slow);
       if (r === 'connected') { ctx.set({ cableUsed: true }); toast('Cable connected. The microphone stays off.'); }
-      else if (r === 'none') cableHelp('No piano found on the cable yet');
-      else if (r === 'refused') cableHelp('The browser did not allow the cable');
-      else cableHelp('This browser cannot use a cable');
+      else if (r === 'none') return await cableHelp('No piano found on the cable yet') ?? r;
+      else if (r === 'refused') return await cableHelp('The browser did not allow the cable') ?? r;
+      else if (r === 'no-answer') return await cableHelp(PROBLEM['no-answer'].title, PROBLEM['no-answer'].text) ?? r;
+      else return await cableHelp('This browser cannot use a cable') ?? r;
       return r;
     },
     /** Keeps the screen awake until the scope closes. */
@@ -85,9 +89,9 @@ export function start({ music, coach, audio, input, theme, soundProblem }) {
   ctx.listening = createListening(ctx);
   if (location.hostname === 'localhost' || location.hostname === '127.0.0.1') globalThis.remisolo = ctx;   // for the automatic tests only
 
-  async function cableHelp(title) {
+  async function cableHelp(title, first) {
     const pick = await dialog(close => [
-      h('h2.d2', title),
+      h('h2.d2', title), first ? h('p', first) : null,
       h('ol.prose', [
         'Switch the piano on.',
         'Connect its small USB port (micro USB, on the back) to the iPad. The cable must carry data; charging-only cables and some adapters do not.',
@@ -95,9 +99,9 @@ export function start({ music, coach, audio, input, theme, soundProblem }) {
         'If it asks for permission, choose Allow.'
       ].map(t => h('li', t))),
       h('p.mute', 'Without a cable the microphone does the listening. Nothing else changes.'),
-      h('div.acts', btn('Try again', () => close('again'), { icon: 'cable' }), btn('Close', () => close(null), { kind: 'soft' }))
+      h('div.acts', btn('Try again', () => close('again'), { icon: 'cable', kind: 'gold' }), btn('Close', () => close(null), { kind: 'soft' }))
     ], { label: title });
-    if (pick === 'again') ctx.connectCable();
+    return pick === 'again' ? ctx.connectCable() : null;
   }
 
   function show(name, params) {
@@ -127,7 +131,7 @@ export function start({ music, coach, audio, input, theme, soundProblem }) {
     if (day) await cheer(ctx, day);
     if (badges.length === 1) await cheer(ctx, badges[0]);
     if (badges.length > 1) await cheer(ctx, { kind: 'badge', title: `${badges.length} new badges`, text: badges.map(b => ctx.tx(b.title)).join(', ') });
-    for (const c of list.filter(x => x.kind === 'goal')) { toast(`Weekly goal reached: ${ctx.tx(c.text)}. ${c.bonus} bonus points.`, 4200); await new Promise(r => setTimeout(r, 1800)); }
+    for (const c of list.filter(x => x.kind === 'goal')) { toast(`Weekly goal reached: ${ctx.tx(c.text)}. ${c.bonus} bonus points.`, 4200, { top: true }); await new Promise(r => setTimeout(r, 1800)); }
     cheering = false;
     if (ctx.cheerSoon.length && !FULL.has(current.name)) celebrate();
   }

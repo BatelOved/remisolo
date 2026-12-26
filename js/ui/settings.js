@@ -3,6 +3,7 @@ import { h, fill } from './dom.js';
 import { icon } from './icons.js';
 import { btn, dialog, segmented, setrow, stepper, toggle, link } from './widgets.js';
 import { soundCheck } from './soundcheck.js';
+import { PROBLEM, problemOf } from './listen.js';
 
 export function screen(ctx, el, scope, params) {
   const s = () => ctx.settings, body = h('div');
@@ -26,12 +27,14 @@ export function screen(ctx, el, scope, params) {
         setrow('Cable', cable ? `Connected${st.device ? `: ${st.device}` : ''}. The microphone stays off.` : 'Not connected. The cable is the most exact way to listen and always goes first.', cable ? h('span.pill.cable', icon('cable', 20), 'Connected') : btn('Connect', async () => { await ctx.connectCable(); if (!scope.closed) draw(); }, { icon: 'cable', kind: 'soft sm' })),
         setrow('Without a cable', 'Who listens when no cable is connected', segmented([['auto', 'Microphone', 'mic'], ['screen', 'Screen keys only', 'practice']], s().listenWith === 'screen' ? 'screen' : 'auto', v => { ctx.set({ listenWith: v }); draw(); }, { label: 'Without a cable' })),
         s().listenWith === 'screen' || cable ? null : setrow('Sound check', s().checkedAt ? `Last done ${new Date(s().checkedAt).toLocaleDateString('en', { day: 'numeric', month: 'long' })}. Repeat it when the iPad stands somewhere else.` : 'Teaches Remisolo how your piano sounds in this room. Takes half a minute.', btn('Start', () => soundCheck(ctx).then(() => { if (!scope.closed) draw(); }), { icon: 'mic', kind: 'soft sm' })),
-        setrow('Timing correction', 'If right notes are always marked early or late with the microphone', stepper(Math.round((s().micOffsetMs || 0) / 10) * 10, { min: -100, max: 300, step: 10, format: v => `${v} ms`, label: 'timing correction', onchange: v => ctx.set({ micOffsetMs: v }) }))
+        setrow('Check my piano', 'One minute: nine things to play, and a plain answer about what arrives', btn('Start', () => ctx.go('check'), { icon: 'practice', kind: 'soft sm' })),
+        st.problem ? h('div.note-msg.bad', icon('info'), h('div.grow', h('b', PROBLEM[st.problem]?.title ?? 'Something is wrong'), h('p', problemOf(st.problem).text)), btn('Try again', () => st.problem === 'no-answer' ? ctx.connectCable().then(() => { if (!scope.closed) draw(); }) : soundCheck(ctx), { kind: 'gold sm' })) : null,
+        setrow('Timing correction', 'If right notes are always marked early or late with the microphone', stepper(Math.round((s().micOffsetMs ?? 35) / 10) * 10, { min: -100, max: 300, step: 10, format: v => `${v} ms`, label: 'timing correction', onchange: v => ctx.set({ micOffsetMs: v }) }))
       ];
     },
     backup: () => backup(),
     privacy: () => h('div.prose', { style: { 'font-size': '18px' } }, h('h2.d2', { style: { 'margin-bottom': '16px' } }, 'Your playing stays on this iPad'), h('ul', [
-      'The microphone is on only while you do something that needs listening. In menus, in Practise alone, on results, when paused and when you leave the page it is off.',
+      'The microphone is on only while you do something that needs listening. In menus, in Practice alone, on results, when paused and when you leave the page it is off.',
       'While a cable is connected the microphone is not used at all.',
       'Sound is examined in the iPad’s memory, moment by moment. It is never recorded, saved or sent.',
       'Recordings and replays keep only which key was pressed, when and how firmly.',
@@ -50,12 +53,12 @@ export function screen(ctx, el, scope, params) {
     credits: () => h('div.prose', h('h2.d2', { style: { 'margin-bottom': '14px' } }, 'Credits'),
       h('p', 'All songs are in the public domain. The arrangements were written for Remisolo.'),
       h('h3.d', 'Typefaces'), h('p', 'Special Gothic and Special Gothic Expanded One, © 2023 The Special Gothic Project Authors, SIL Open Font License 1.1.'), h('h3.d', 'Music symbols'), h('p', 'Derived from Bravura, © 2019 Steinberg Media Technologies GmbH, SIL Open Font License 1.1.'),
-      h('div.row.wrap', { style: { 'margin-top': '10px' } }, link('Typeface licence', () => licence('assets/fonts/OFL-special-gothic.txt')), link('Music symbols licence', () => licence('vendor/bravura/OFL.txt'))),
+      h('div.row.wrap', { style: { 'margin-top': '10px' } }, link('Typeface license', () => license('assets/fonts/OFL-special-gothic.txt')), link('Music symbols license', () => license('vendor/bravura/OFL.txt'))),
       soundCredits(ctx))
   };
-  async function licence(path) {
-    let text = 'The licence text could not be loaded.'; try { const r = await fetch(path); if (r.ok) text = await r.text(); } catch { /* shown above */ }
-    dialog(close => [h('h2.d2', 'Licence'), h('div', { style: { 'white-space': 'pre-wrap', font: '14px/1.5 var(--body)', 'max-height': '50vh', overflow: 'auto', background: 'var(--soft)', padding: '16px' } }, text), h('div.acts', btn('Close', () => close()))], { wide: true, label: 'Licence' });
+  async function license(path) {
+    let text = 'The license text could not be loaded.'; try { const r = await fetch(path); if (r.ok) text = await r.text(); } catch { /* shown above */ }
+    dialog(close => [h('h2.d2', 'License'), h('div', { style: { 'white-space': 'pre-wrap', font: '14px/1.5 var(--body)', 'max-height': '50vh', overflow: 'auto', background: 'var(--soft)', padding: '16px' } }, text), h('div.acts', btn('Close', () => close()))], { wide: true, label: 'License' });
   }
   const soundCredits = c => c.audio.credits ? [h('h3.d', 'Sounds'), h('p', c.audio.credits)] : null;
 
