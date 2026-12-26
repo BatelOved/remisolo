@@ -83,11 +83,17 @@ export async function openStore({ name = 'remisolo', indexedDB = globalThis.inde
   // Read, merge and write inside one transaction: two tabs can write the same record in any order.
   const writeAll = (events, kv) => new Promise((ok, no) => {
     const tx = db.transaction(['events', 'kv'], 'readwrite');
-    const each = (st, key, list, merge) => { for (const x of list) { const r = st.get(x[key]); r.onsuccess = () => { const m = merge(r.result, x); if (m !== r.result) st.put(m); }; } };
+    let why = null;
+    const each = (st, key, list, merge) => {
+      for (const x of list) {
+        const r = st.get(x[key]);
+        r.onsuccess = () => { if (why) return; try { const m = merge(r.result, x); if (m !== r.result) st.put(m); } catch (err) { why = err; tx.abort(); } };
+      }
+    };
     each(tx.objectStore('events'), 'id', events, mergeEvent);
     each(tx.objectStore('kv'), 'k', kv, mergeKv);
     tx.oncomplete = () => ok();
-    tx.onerror = tx.onabort = () => no(tx.error ?? new Error('aborted'));
+    tx.onerror = tx.onabort = () => no(why ?? tx.error ?? new Error('aborted'));
   });
   async function flush() {
     const events = [...pending.events.values()], kv = [...pending.kv.values()];

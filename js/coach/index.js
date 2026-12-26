@@ -10,17 +10,20 @@ import { chooseGoals, goalProgress, BADGES, facts } from './goals.js';
 import { insightsOf, then } from './insights.js';
 
 const IDLE = 90000, SAVE_EVERY = 5000, SITTING = 5 * MIN;
+const NOT_PRACTICE = { plan: 1, week: 1, bonus: 1, badge: 1, cover: 1, letgo: 1 };
 
 export async function createCoach({ music = {}, now = () => new Date(), store }) {
   const catalog = createCatalog(music), tab = newId();
   const time = () => { const d = now(); return { at: +d, off: offsetOf(d instanceof Date ? d : new Date(d)) }; };
   const events = new Map(), kv = new Map(), listeners = {};
-  let skills, calendar, byDay, live = null, lastActive = null, lastWritten = Promise.resolve(true);
+  const byTime = (a, b) => a.t - b.t || (a.id < b.id ? -1 : 1);
+  let skills, calendar, byDay, latest = 0, live = null, lastActive = null, lastWritten = Promise.resolve(true);
 
   const emit = (name, data) => { for (const f of [...listeners[name] ?? []]) try { f(data); } catch (e) { console.error(e); } };
 
   // ---- log ----
   function apply(e) {
+    latest = Math.max(latest, e.t);
     calendar.apply(e);
     skills.apply(e, Math.max(+now(), 0));
     if (!byDay.has(e.day)) byDay.set(e.day, new Map());
@@ -28,8 +31,8 @@ export async function createCoach({ music = {}, now = () => new Date(), store })
     if (e.type === 'active' && e.segs.length) { const end = e.segs.at(-1)[1]; if (!lastActive || end > lastActive.end) lastActive = { end, day: e.day }; }
   }
   function rebuild() {
-    skills = new Skills(catalog); calendar = new Calendar(); byDay = new Map(); lastActive = null;
-    for (const e of [...events.values()].sort((a, b) => a.t - b.t || (a.id < b.id ? -1 : 1))) apply(e);
+    skills = new Skills(catalog); calendar = new Calendar(); byDay = new Map(); lastActive = null; latest = 0;
+    [...events.values()].sort(byTime).forEach(apply);
   }
   /** Takes in events and settings from storage, another tab or a backup. Returns what was new. */
   function absorb({ events: list = [], kv: pairs = [] }) {
@@ -46,7 +49,9 @@ export async function createCoach({ music = {}, now = () => new Date(), store })
       const old = kv.get(c.k), m = mergeKv(old, c);
       if (m !== old) { kv.set(c.k, m); freshKv.push(m); }
     }
-    if (fresh.length || changed.length) rebuild();
+    // News from another tab is usually the latest event or a session that grew: no need to replay everything.
+    if (fresh.every(e => e.t >= latest) && changed.every(e => e.type === 'active')) [...fresh.sort(byTime), ...changed].forEach(apply);
+    else rebuild();
     return { fresh, changed, freshKv };
   }
   function cleanKv(x) {
@@ -189,7 +194,8 @@ export async function createCoach({ music = {}, now = () => new Date(), store })
   }
 
   // ---- plan ----
-  const planNow = n => planner({ skills, now: n.at, day: n.day, favourites: settings().favourites, todays: eventsOf(n.day).filter(e => e.type !== 'active').sort((a, b) => a.t - b.t), lastPractised: calendar.practisedDays(addDays(n.day, -1)).at(-1) ?? null });
+  const lastDay = before => [...byDay].filter(([d, m]) => d < before && [...m.values()].some(e => !Object.hasOwn(NOT_PRACTICE, e.type))).map(([d]) => d).sort().at(-1) ?? null;
+  const planNow = n => planner({ skills, now: n.at, day: n.day, favourites: settings().favourites, todays: eventsOf(n.day).filter(e => e.type !== 'active').sort((a, b) => a.t - b.t), lastPractised: lastDay(n.day) });
   function planItems(n) {
     const exists = i => (!i.target.songId || catalog.song.has(i.target.songId)) && (!i.target.lessonId || catalog.lesson.has(i.target.lessonId)) && (!i.target.warmupId || catalog.warmup.has(i.target.warmupId)) && (!i.target.exerciseId || catalog.ear.has(i.target.exerciseId));
     let e = events.get(`plan:${n.day}`);

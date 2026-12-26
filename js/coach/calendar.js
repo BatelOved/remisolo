@@ -44,12 +44,12 @@ export class Calendar {
     const all = [...this.days.get(day).sessions.values()];
     return all.reduce((a, e) => (last ? e.segs.at(-1)?.[1] > a.at : e.t < a.at) ? { at: last ? e.segs.at(-1)[1] : e.t, off: e.off } : a, { at: last ? -Infinity : Infinity, off: 0 });
   }
-  /** Uncovered days strictly between two days. `to` is the moment and time zone of the later one. */
-  missedBetween(from, toDay, to) {
+  /** Uncovered days strictly between two days. `when()` gives the moment and time zone of the later one. */
+  missedBetween(from, toDay, when) {
     let n = diffDays(from, toDay) - 1;
     if (n <= 0) return [];
     // After a long flight the calendar can jump over a day that never happened for the traveller.
-    const a = this.edge(from, true);
+    const a = this.edge(from, true), to = when();
     if (Math.abs(to.off - a.off) >= 180) n = Math.min(n, Math.max(0, diffDays(from, dayAt(to.at, a.off)) - 1));
     const out = [];
     for (let i = 1; i <= n; i++) { const d = addDays(from, i); if (!this.covered.has(d)) out.push(d); }
@@ -61,13 +61,13 @@ export class Calendar {
     const list = this.practisedDays(now.day);
     let run = 0, best = 0, before = 0, gap = null;
     list.forEach((d, i) => {
-      const missed = i ? this.missedBetween(list[i - 1], d, this.edge(d, false)) : [];
+      const missed = i ? this.missedBetween(list[i - 1], d, () => this.edge(d, false)) : [];
       if (missed.length) { before = run; gap = { missed, returned: d }; run = 0; }
       best = Math.max(best, ++run);
     });
     const last = list.at(-1), done = last === now.day;
     if (last && !done) {
-      const missed = this.missedBetween(last, now.day, now);
+      const missed = this.missedBetween(last, now.day, () => now);
       if (missed.length) { before = run; gap = { missed, returned: now.day }; run = 0; }
     }
     const open = gap && gap.returned === now.day && !gap.missed.some(d => this.letgo.has(d));

@@ -30,9 +30,9 @@ export function pickNotes(skills, { count = 20, clef, focus, now, day, salt = ''
   const need = k => {
     const s = skills.get(key(k));
     if (!s) return 2.2;
-    return (s.lastQ < 0.8 ? 2 : 0) + (skills.due(key(k), now) ? 1.5 : 0) + 2 * (1 - skills.mastery(key(k), now)) + (skills.weak(key(k)) ? 1 : 0);
+    return (s.lastQ < 0.8 ? 3.5 : 0) + (skills.due(key(k), now) ? 1.5 : 0) + 2 * (1 - skills.mastery(key(k), now)) + (skills.weak(key(k)) ? 1 : 0);
   };
-  const ranked = all.map(k => ({ k, w: need(k) + (wanted.includes(k) ? 4 : 0) + rnd() * 0.3 })).sort((a, b) => b.w - a.w);
+  const ranked = all.map(k => ({ k, w: need(k) + (wanted.includes(k) ? 1.5 : 0) + rnd() * 0.3 })).sort((a, b) => b.w - a.w);
   const size = Math.min(all.length, Math.max(3, Math.ceil(count / 2.5)));
   // A few well-known notes always come along: they keep fresh and give the eye something to compare with.
   const extra = size >= 5 ? Math.floor(size * 0.25) : 0, chosen = ranked.slice(0, size - extra);
@@ -45,7 +45,7 @@ export function pickNotes(skills, { count = 20, clef, focus, now, day, salt = ''
     const last = out.at(-1), options = chosen.filter(x => chosen.length < 2 || x.k !== last);
     // The note that is furthest behind its share comes next, with a little chance so no pattern can be learnt.
     options.sort((a, b) => (given.get(a.k) + 0.5) / (a.w + 0.7) - (given.get(b.k) + 0.5) / (b.w + 0.7));
-    const pick = options[Math.min(options.length - 1, Math.floor(rnd() * Math.min(3, options.length)))];
+    const pick = options[Math.min(options.length - 1, Math.floor(rnd() * Math.min(2, options.length)))];
     given.set(pick.k, given.get(pick.k) + 1); out.push(pick.k);
   }
   return out.map(pairOf);

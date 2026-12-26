@@ -43,6 +43,7 @@ export function planner(c) {
   function readyForLesson() {
     const l = skills.openLesson();
     if (!l) return false;
+    if (away >= 7 && dueNotes().length) return false;                                          // first day back: only what is known
     if (daysSinceLesson() >= 3 && away < 5) return true;                                    // never held back for long
     const weak = skills.pairs().filter(k => skills.weak(n(k))).length, overdue = dueNotes().filter(k => skills.overdue(n(k), now) > 2).length;
     return weak < 3 && overdue < 5 && (skills.shaky().length <= 4 || !(l.newNotes ?? []).length);
@@ -115,6 +116,7 @@ export function planner(c) {
     item.target.tempoPct = diffDays(r.last, day) >= 14 ? 80 : 100; item.target.hands = r.v.hands;
     return { ...item, refresher: true };
   }
+  const rested = item => item && diffDays(songState(item.target).lastDay, day) >= 3 ? item : null;
   function favourite(skip, minutes) {
     const own = c.favourites.filter(id => !skip.includes(id) && cat.song.has(id)).map(id => ({ id, last: Math.max(0, ...cat.versionsOf(cat.song.get(id)).map(v => songState(v)?.last ?? 0)) })).filter(x => x.last).sort((a, b) => a.last - b.last)[0];
     if (!own) return null;
@@ -137,7 +139,7 @@ export function planner(c) {
     return { kind: 'warmup', slot: 'warmup', title: list.w.title, reason: left && list.v.hands.includes('L') ? 'Your left hand gets a little extra care today.' : list.w.why ?? 'Loose fingers first.', minutes, target: { warmupId: list.w.id, versionId: list.v.versionId, hands: list.v.hands, tempoPct: 100 } };
   }
   const testDue = () => skills.pairs().length >= 5 && skills.lessons.size + skills.songs.size >= 3 && (!skills.reading.length || diffDays(skills.reading.at(-1).date, day) >= TEST_EVERY);
-  const test = minutes => ({ kind: 'reading-test', slot: 'favourite', title: 'Reading test', reason: skills.reading.length ? 'Two weeks since the last one. See how your reading has grown.' : 'Two minutes to see where your reading stands. There is no pass or fail.', minutes, target: {} });
+  const test = minutes => ({ kind: 'reading-test', slot: 'favourite', title: 'Reading test', reason: skills.reading.length ? 'Two weeks since the last one. See how your reading has grown.' : 'Two minutes to see where your reading stands. It is only a snapshot.', minutes, target: {} });
 
   const ids = items => { const seen = {}; return items.filter(Boolean).map(({ refresher: _, ...i }) => { const k = i.slot; seen[k] = (seen[k] ?? 0) + 1; return { id: `${day}:${k}${seen[k] > 1 ? seen[k] : ''}`, ...i }; }); };
 
@@ -155,7 +157,7 @@ export function planner(c) {
       // On a lesson day the notes that need it get the warm-up, so nothing is forgotten while moving on.
       const warm = l && (slipped().length || dueNotes().length >= 3) ? notes(2, 'warmup') : warmup(2) ?? (l ? notes(2, 'warmup') : null);
       const s = song(6, [], taught), skip = s ? [s.target.songId] : [];
-      const last = (testDue() && away < 5 ? test(2) : null) ?? refresher(skip, 2) ?? (diffDays('2024-01-01', day) % 2 ? ear(2) ?? favourite(skip, 2) : favourite(skip, 2) ?? ear(2)) ?? refresher(skip, 2, true) ?? free(2);
+      const last = (testDue() && away < 5 ? test(2) : null) ?? refresher(skip, 2) ?? (diffDays('2024-01-01', day) % 2 ? ear(2) ?? favourite(skip, 2) : favourite(skip, 2) ?? rested(refresher(skip, 2, true)) ?? ear(2)) ?? refresher(skip, 2, true) ?? free(2);
       return ids([warm, main, s, last]);
     },
     /** Something good to do next; never empty, and not what was just done. */
