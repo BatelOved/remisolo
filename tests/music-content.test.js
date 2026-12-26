@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { check, checkLessons, fingerFaults } from '../tools/check-music.mjs';
 import { songs, lessons, warmups, earExercises, units } from '../js/music/index.js';
 import { parseVersion } from '../js/core/notation.js';
-import { shift, hand, chordTones, harmonise, chooseFingers } from '../js/music/source/build.js';
+import { shift, hand, chordTones, harmonise, chooseFingers, addFingers } from '../js/music/source/build.js';
 import { parseHand } from '../js/core/notation.js';
 
 test('all songs, lessons, warm-ups and ear exercises pass the checker', async () => {
@@ -81,4 +81,15 @@ test('hands echo each other in F\u00fcr Elise', () => {
     assert.deepEqual(n.filter(x => x.midi !== 71).map(x => x.name).join(' '), 'E2 E3 E4 E4 E5 E4 E5 E5 E6 D#5 E5 D#5 E5 D#5 E5 D#5 E5 D#5');
     assert.ok(n.filter(x => x.hand === 'L').length === 9);
   }
+});
+test('the left hand of F\u00fcr Elise is written in the treble clef while it echoes, and only then', () => {
+  const at = (v, from, to) => v.events.filter(e => e.hand === 'L' && !e.rest && e.bar >= from && e.bar <= to).map(e => `${e.names}${e.clef === 'treble' ? '+' : ''}`).join(' ');
+  const v = parseVersion(songs.find(s => s.id === 'fur-elise'), 'full'), want = 'E2 E3 E4 E4+ E5+ D#5+ E5+ D#5+ E5+ A2 E3 A3';
+  assert.equal(at(v, 20, 24), want); assert.equal(at(v, 34, 38), want); assert.equal(at(v, 0, 4), 'A2 E3 A3 E2 E3 G#3 A2 E3 A3');
+  const p = lessons.find(l => l.id === 'l40b').steps.filter(s => s.type === 'play').map(s => parseVersion({ id: 'x', title: '', key: 'Am', time: s.time, tempo: 40, versions: { x: s.phrase } }, 'x'));
+  assert.equal(at(p[1], 0, 9), 'E2 E3 E4 E4+ E5+ D#5+ E5+ D#5+ E5+'); assert.match(at(p[2], 0, 9), /E5\+ A2 E3 A3$/); assert.equal(at(p[0], 0, 0), 'A2 E3 A3');
+});
+test('writing helpers pass clef changes through', () => {
+  assert.equal(harmonise('<bass> E4h <treble> G4h', 'C'), '<bass> [C4 E4]h <treble> [E4 G4]h');
+  assert.equal(addFingers('E3h <treble> E5h', 'L').replace(/\^\d/g, ''), 'E3h <treble> E5h');
 });

@@ -561,11 +561,11 @@ export const songs = [
   "easy": {
    "pickup": 1,
    "R": "E4q^1 | C5q^5 C5q^5 B4q^4 B4q^4 | C5q^5 C5q^5 A4h^3 | E4q^1 E4q^1 G#4q.^3 G#4e^3 | A4h.^4 E4q^1 | C5q^5 C5q^5 B4q^4 B4q^4 | C5q^5 C5q^5 A4h^3 | E4q^1 E4q^1 G#4q.^3 G#4e^3 | A4h.^4 Rq",
-   "L": "Rq | A2w^5 | A2w^5 | E3w^1 | A2w^5 | A2w^5 | A2w^5 | E3w^1 | A2w^5",
+   "L": "Rq | A2h^5 E3h^1 | A2w^5 | E3w^1 | A2w^5 | A2h^5 E3h^1 | A2w^5 | E3w^1 | A2w^5",
    "about": "The verse over quiet bass notes"
   }
  },
- "chords": "N | Am | Am | E | Am | Am | Am | E | Am"
+ "chords": "N | Am E | Am | E | Am | Am E | Am | E | Am"
 },
 {
  "id": "amazing-grace",
@@ -1177,18 +1177,18 @@ export const songs = [
  ],
  "versions": {
   "easy": {
-   "R": "E4q.^3 G4e G4h | E4q. D4e C4h | D4q. E4e G4q. E4e | D4w | E4q. G4e G4h | E4q. D4e C4h | D4q. E4e D4q. C4e | C4w | A4q.^4 C5e^5 C5h | B4q G4q A4h | A4q C5q B4q G4q | A4w | A4q. C5e C5h | B4q G4q A4h | A4q C5q B4q G4q | A4w^4 | E4q.^2 G4e G4h | E4q.^3 D4e C4h | D4q. E4e G4q. E4e | D4w | E4q. G4e^1 G4h | C5q.^3 D5e E5h | D5q. C5e D5q A4q | C5w",
+   "R": "E4q.^3 G4e G4h | E4q. D4e C4h | D4q. E4e G4q. E4e | D4w | E4q. G4e G4h | E4q. D4e C4h | D4q E4q D4q. C4e | C4w | A4q.^4 C5e^5 C5h | B4q G4q A4h | A4q C5q B4q G4q | A4w | A4q. C5e C5h | B4q G4q A4h | A4q C5q B4q G4q | A4w^4 | E4q.^2 G4e G4h | E4q.^3 D4e C4h | D4q. E4e G4q. E4e | D4w | E4q. G4e^1 G4h | C5q.^3 D5e E5h | D5q. C5e D5q A4q | C5w",
    "L": "C3w^5 | C3w | G3w | G3w | C3w | C3w | G3w | C3w | F3w | E3w | F3w | A3w^1 | F3w | E3w | F3w | A3w | C3w | C3w | G3w | G3w | C3w | C3w | F3w | C3w",
    "about": "One long bass note in each bar"
   },
   "medium": {
-   "R": "E4q.^3 G4e G4h | E4q. D4e C4h | D4q. E4e G4q. E4e | D4w | E4q. G4e G4h | E4q. D4e C4h | D4q. E4e D4q. C4e | C4w | A4q.^4 C5e^5 C5h | B4q G4q A4h | A4q C5q B4q G4q | A4w | A4q. C5e C5h | B4q G4q A4h | A4q C5q B4q G4q | A4w^4 | E4q.^2 G4e G4h | E4q.^3 D4e C4h | D4q. E4e G4q. E4e | D4w | E4q. G4e^1 G4h | C5q.^3 D5e E5h | D5q. C5e D5q A4q | C5w",
+   "R": "E4q.^3 G4e G4h | E4q. D4e C4h | D4q. E4e G4q. E4e | D4w | E4q. G4e G4h | E4q. D4e C4h | D4q E4q D4q. C4e | C4w | A4q.^4 C5e^5 C5h | B4q G4q A4h | A4q C5q B4q G4q | A4w | A4q. C5e C5h | B4q G4q A4h | A4q C5q B4q G4q | A4w^4 | E4q.^2 G4e G4h | E4q.^3 D4e C4h | D4q. E4e G4q. E4e | D4w | E4q. G4e^1 G4h | C5q.^3 D5e E5h | D5q. C5e D5q A4q | C5w",
    "L": "[C3 E3 G3]w^531 | [C3 E3 G3]w | [B2 D3 G3]w^531 | [B2 D3 G3]w | [C3 E3 G3]w | [C3 E3 G3]w | [B2 D3 G3]w | [C3 E3 G3]w | [C3 F3 A3]w^521 | [B2 E3 G3]h^532 [C3 E3 A3]h^531 | [C3 F3 A3]h [B2 D3 G3]h | [C3 E3 A3]w | [C3 F3 A3]w | [B2 E3 G3]h [C3 E3 A3]h | [C3 F3 A3]h [B2 D3 G3]h | [C3 E3 A3]w | [C3 E3 G3]w | [C3 E3 G3]w | [B2 D3 G3]w | [B2 D3 G3]w | [C3 E3 G3]w | [C3 E3 G3]w | [C3 F3 A3]w | [C3 E3 G3]w",
    "level": 3,
    "about": "With warm held chords"
   },
   "full": {
-   "R": "[C4 E4]q.^13 G4e^5 [E4 G4]h^35 | [C4 E4]q. D4e^2 C4h | D4q. E4e [D4 G4]q.^25 E4e^3 | D4w | [C4 E4]q.^13 G4e^5 [E4 G4]h^35 | [C4 E4]q. D4e^2 C4h | D4q. E4e D4q. C4e | C4w | [F4 A4]q.^24 C5e^5 [A4 C5]h^35 | B4q^4 G4q [E4 A4]h^13 | A4q^3 C5q B4q G4q | [E4 A4]w^14 | [F4 A4]q. C5e^5 [A4 C5]h^35 | B4q^4 G4q [E4 A4]h^13 | A4q^3 C5q B4q G4q^3 | [E4 A4]w^25 | [C4 E4]q.^13 G4e^5 [E4 G4]h^35 | [C4 E4]q. D4e^2 C4h | D4q. E4e [D4 G4]q.^25 E4e^3 | D4w | [C4 E4]q.^13 G4e^5 [E4 G4]h^35 | [G4 C5]q.^13 D5e^4 [C5 E5]h^35 | D5q.^4 C5e D5q^5 A4q | [G4 C5]w^14",
+   "R": "[C4 E4]q.^13 G4e^5 [E4 G4]h^35 | [C4 E4]q. D4e^2 C4h | D4q. E4e [D4 G4]q.^25 E4e^3 | D4w | [C4 E4]q.^13 G4e^5 [E4 G4]h^35 | [C4 E4]q. D4e^2 C4h | D4q E4q D4q. C4e | C4w | [F4 A4]q.^24 C5e^5 [A4 C5]h^35 | B4q^4 G4q [E4 A4]h^13 | A4q^3 C5q B4q G4q | [E4 A4]w^14 | [F4 A4]q. C5e^5 [A4 C5]h^35 | B4q^4 G4q [E4 A4]h^13 | A4q^3 C5q B4q G4q^3 | [E4 A4]w^25 | [C4 E4]q.^13 G4e^5 [E4 G4]h^35 | [C4 E4]q. D4e^2 C4h | D4q. E4e [D4 G4]q.^25 E4e^3 | D4w | [C4 E4]q.^13 G4e^5 [E4 G4]h^35 | [G4 C5]q.^13 D5e^4 [C5 E5]h^35 | D5q.^4 C5e D5q^5 A4q | [G4 C5]w^14",
    "L": "C3q^5 G3q C3q G3q | C3q G3q C3q G3q | G2q^5 D3q G2q D3q | G2q D3q G2q D3q^2 | C3q G3q^1 C3q G3q | C3q G3q C3q G3q | G2q D3q G2q D3q | C3q G3q C3q G3q | F2q^5 C3q F2q C3q | E2q^5 B2q^2 A2q E3q^1 | F2q C3q^2 G2q D3q | A2q E3q A2q E3q | F2q C3q F2q C3q | E2q B2q A2q E3q | F2q C3q G2q D3q | A2q E3q A2q E3q | C3q G3q C3q G3q | C3q G3q C3q G3q | G2q D3q G2q D3q | G2q D3q G2q D3q | C3q G3q C3q G3q | C3q G3q C3q G3q | F2q C3q F2q C3q^3 | C3q G3q C3q G3q",
    "level": 4,
    "about": "Two-note chords over a slow, walking bass"
@@ -1343,7 +1343,7 @@ export const songs = [
   "full": {
    "pickup": 1,
    "R": "E5s^5 D#5s^4 | E5s^5 D#5s^4 E5s^5 B4s^2 D5s^4 C5s^3 | A4e^1 Rs C4s^1 E4s^2 A4s^4 | B4e^5 Rs E4s^1 G#4s^2 B4s^4 | C5e^5 Rs E4s^1 E5s^5 D#5s^4 | E5s^5 D#5s^4 E5s^5 B4s^2 D5s^4 C5s^3 | A4e^1 Rs C4s^1 E4s^2 A4s^4 | B4e^5 Rs E4s^1 C5s^4 B4s^3 | A4e^2 Re E5s^5 D#5s^4 | E5s^5 D#5s^4 E5s^5 B4s^2 D5s^4 C5s^3 | A4e^1 Rs C4s^1 E4s^2 A4s^4 | B4e^5 Rs E4s^1 G#4s^2 B4s^4 | C5e^5 Rs E4s^1 E5s^5 D#5s^4 | E5s^5 D#5s^4 E5s^5 B4s^2 D5s^4 C5s^3 | A4e^1 Rs C4s^1 E4s^2 A4s^4 | B4e^5 Rs E4s^1 C5s^4 B4s^3 | A4e^2 Rs B4s^1 C5s^2 D5s^3 | E5e.^4 G4s^1 F5s^5 E5s^4 | D5e.^3 F4s^1 E5s^4 D5s^3 | C5e.^2 E4s^1 D5s^3 C5s^2 | B4e^1 Rs E4s^1 E5s^5 Rs | Rs E5s^1 E6s^5 Rs Rs D#5s^4 | E5e^5 Rs D#5s^4 E5s^5 D#5s^4 | E5s^5 D#5s^4 E5s^5 B4s^2 D5s^4 C5s^3 | A4e^1 Rs C4s^1 E4s^2 A4s^4 | B4e^5 Rs E4s^1 G#4s^2 B4s^4 | C5e^5 Rs E4s^1 E5s^5 D#5s^4 | E5s^5 D#5s^4 E5s^5 B4s^2 D5s^4 C5s^3 | A4e^1 Rs C4s^1 E4s^2 A4s^4 | B4e^5 Rs E4s^1 C5s^4 B4s^3 | A4e^2 Rs B4s^1 C5s^2 D5s^3 | E5e.^4 G4s^1 F5s^5 E5s^4 | D5e.^3 F4s^1 E5s^4 D5s^3 | C5e.^2 E4s^1 D5s^3 C5s^2 | B4e^1 Rs E4s^1 E5s^5 Rs | Rs E5s^1 E6s^5 Rs Rs D#5s^4 | E5e^5 Rs D#5s^4 E5s^5 D#5s^4 | E5s^5 D#5s^4 E5s^5 B4s^2 D5s^4 C5s^3 | A4e^1 Rs C4s^1 E4s^2 A4s^4 | B4e^5 Rs E4s^1 G#4s^2 B4s^4 | C5e^5 Rs E4s^1 E5s^5 D#5s^4 | E5s^5 D#5s^4 E5s^5 B4s^2 D5s^4 C5s^3 | A4e^1 Rs C4s^1 E4s^2 A4s^4 | B4e^5 Rs E4s^1 C5s^4 B4s^3 | A4q^2 Re",
-   "L": "Re | Rq. | A2s^5 E3s^2 A3s^1 Rs Re | E2s^5 E3s^2 G#3s^1 Rs Re | A2s^5 E3s^2 A3s^1 Rs Re | Rq. | A2s^5 E3s^2 A3s^1 Rs Re | E2s^5 E3s^2 G#3s^1 Rs Re | A2s^5 E3s^2 A3s^1 Rs Re | Rq. | A2s^5 E3s^2 A3s^1 Rs Re | E2s^5 E3s^2 G#3s^1 Rs Re | A2s^5 E3s^2 A3s^1 Rs Re | Rq. | A2s^5 E3s^2 A3s^1 Rs Re | E2s^5 E3s^2 G#3s^1 Rs Re | A2s^5 E3s^2 A3s^1 Rs Re | C3s^5 G3s^2 C4s^1 Rs Re | G2s^5 G3s^2 B3s^1 Rs Re | A2s^5 E3s^2 A3s^1 Rs Re | E2s^5 E3s^2 E4s^1 Rs Rs E4s^5 | E5s^1 Rs Rs D#5s^2 E5s^1 Rs | Rs D#5s^2 E5s^1 Rs Re | Rq. | A2s^5 E3s^2 A3s^1 Rs Re | E2s^5 E3s^2 G#3s^1 Rs Re | A2s^5 E3s^2 A3s^1 Rs Re | Rq. | A2s^5 E3s^2 A3s^1 Rs Re | E2s^5 E3s^2 G#3s^1 Rs Re | A2s^5 E3s^2 A3s^1 Rs Re | C3s^5 G3s^2 C4s^1 Rs Re | G2s^5 G3s^2 B3s^1 Rs Re | A2s^5 E3s^2 A3s^1 Rs Re | E2s^5 E3s^2 E4s^1 Rs Rs E4s^5 | E5s^1 Rs Rs D#5s^2 E5s^1 Rs | Rs D#5s^2 E5s^1 Rs Re | Rq. | A2s^5 E3s^2 A3s^1 Rs Re | E2s^5 E3s^2 G#3s^1 Rs Re | A2s^5 E3s^2 A3s^1 Rs Re | Rq. | A2s^5 E3s^2 A3s^1 Rs Re | E2s^5 E3s^2 G#3s^1 Rs Re | [A2 E3]q^52 Re",
+   "L": "Re | Rq. | A2s^5 E3s^2 A3s^1 Rs Re | E2s^5 E3s^2 G#3s^1 Rs Re | A2s^5 E3s^2 A3s^1 Rs Re | Rq. | A2s^5 E3s^2 A3s^1 Rs Re | E2s^5 E3s^2 G#3s^1 Rs Re | A2s^5 E3s^2 A3s^1 Rs Re | Rq. | A2s^5 E3s^2 A3s^1 Rs Re | E2s^5 E3s^2 G#3s^1 Rs Re | A2s^5 E3s^2 A3s^1 Rs Re | Rq. | A2s^5 E3s^2 A3s^1 Rs Re | E2s^5 E3s^2 G#3s^1 Rs Re | A2s^5 E3s^2 A3s^1 Rs Re | C3s^5 G3s^2 C4s^1 Rs Re | G2s^5 G3s^2 B3s^1 Rs Re | A2s^5 E3s^2 A3s^1 Rs Re | E2s^5 E3s^2 E4s^1 Rs Rs <treble> E4s^5 | E5s^1 Rs Rs D#5s^2 E5s^1 Rs | Rs D#5s^2 E5s^1 Rs Re | <bass> Rq. | A2s^5 E3s^2 A3s^1 Rs Re | E2s^5 E3s^2 G#3s^1 Rs Re | A2s^5 E3s^2 A3s^1 Rs Re | Rq. | A2s^5 E3s^2 A3s^1 Rs Re | E2s^5 E3s^2 G#3s^1 Rs Re | A2s^5 E3s^2 A3s^1 Rs Re | C3s^5 G3s^2 C4s^1 Rs Re | G2s^5 G3s^2 B3s^1 Rs Re | A2s^5 E3s^2 A3s^1 Rs Re | E2s^5 E3s^2 E4s^1 Rs Rs <treble> E4s^5 | E5s^1 Rs Rs D#5s^2 E5s^1 Rs | Rs D#5s^2 E5s^1 Rs Re | <bass> Rq. | A2s^5 E3s^2 A3s^1 Rs Re | E2s^5 E3s^2 G#3s^1 Rs Re | A2s^5 E3s^2 A3s^1 Rs Re | Rq. | A2s^5 E3s^2 A3s^1 Rs Re | E2s^5 E3s^2 G#3s^1 Rs Re | [A2 E3]q^52 Re",
    "chords": "N | N | Am | E | Am | N | Am | E | Am | N | Am | E | Am | N | Am | E | Am | C | G | Am | E | E | E | N | Am | E | Am | N | Am | E | Am | C | G | Am | E | E | E | N | Am | E | Am | N | Am | E | Am",
    "level": 6,
    "tempo": 63,
@@ -1681,7 +1681,7 @@ export const songs = [
  "versions": {
   "full": {
    "R": "Rh. | Rh. | Rh. | Rh. | Rq F#5q^3 A5q | G5q F#5q C#5q^1 | B4q^3 C#5q D5q | A4h.^3 | F#4h.~^2 | F#4h.~ | F#4h.~ | F#4h. | Rq F#5q^2 A5q | G5q F#5q C#5q^1 | B4q^2 C#5q D5q | A4h. | C#5h.^2 | F#5h.^4 | E4h.~^4 | E4h.~ | E4h. | A4q^1 B4q C5q | E5q D5q B4q | D5q C5q B4q | D5h.~ | D5h D5q^1 | E5q F5q G5q | A5q C5q^1 D5q | E5q D5q B4q^1 | D5h.~^2 | D5h D5q | G5h. | F#5h. | B4q^2 A4q B4q | C#5q D5q E5q | C#5q D5q E5q | F#4h.^1 | [E4 A4 C5]h.^134 | [F#4 A4 D5]h.",
-   "L": "G2q^5 [B3 D4 F#4]h^521 | D2q^5 [A3 C#4 F#4]h^531 | G2q^5 [B3 D4 F#4]h^521 | D2q^5 [A3 C#4 F#4]h^531 | G2q^5 [B3 D4 F#4]h^521 | D2q^5 [A3 C#4 F#4]h^531 | G2q^5 [B3 D4 F#4]h^521 | D2q^5 [A3 C#4 F#4]h^531 | G2q^5 [B3 D4]h^51 | D2q^5 [A3 C#4]h^52 | G2q^5 [B3 D4]h | D2q^5 [A3 C#4]h | G2q^5 [B3 D4 F#4]h^521 | D2q^5 [A3 C#4 F#4]h^531 | G2q^5 [B3 D4 F#4]h^521 | D2q^5 [A3 C#4 F#4]h^531 | F#2q^5 [A3 C#4 F#4]h | B2q^5 [B3 D4 F#4]h | E2q^5 [G3 B3]h^51 | E2q^5 [B3 D4]h | D2q^5 [F3 A3 D4]h^521 | A2q^5 [A3 C4 E4]h^521 | D2q^5 [G3 B3 E4]h^521 | D2q^5 [G3 B3 E4]h | D2q^5 [E3 A3 D4]h^521 | D2q^5 [F#3 A3 D4]h^521 | D2q^5 [A3 C4 F4]h^521 | D2q^5 [A3 C4 E4]h | D2q^5 [G3 B3 E4]h | D2q^5 [E3 A3 D4]h | D2q^5 [F#3 A3 D4]h | E2q^5 [B3 E4 G4]h^521 | F#2q^5 [A3 C#4 F#4]h | B2q^5 [B3 D4 F#4]h | E2q^5 [C#4 E4 A4]h^521 | E2q^5 [A3 C#4 F#4]h | E2q^5 [A3 D4]q^51 [G3 B3 D4]q^521 | [A2 G3]h.^51 | [D2 A2 D3]h.^521",
+   "L": "G2q^5 [B3 D4 F#4]h^521 | D2q^5 [A3 C#4 F#4]h^531 | G2q^5 [B3 D4 F#4]h^521 | D2q^5 [A3 C#4 F#4]h^531 | G2q^5 [B3 D4 F#4]h^521 | D2q^5 [A3 C#4 F#4]h^531 | G2q^5 [B3 D4 F#4]h^521 | D2q^5 [A3 C#4 F#4]h^531 | G2q^5 [B3 D4]h^21 | D2q^5 [A3 C#4]h^31 | G2q^5 [B3 D4]h^21 | D2q^5 [A3 C#4]h^31 | G2q^5 [B3 D4 F#4]h^521 | D2q^5 [A3 C#4 F#4]h^531 | G2q^5 [B3 D4 F#4]h^521 | D2q^5 [A3 C#4 F#4]h^531 | F#2q^5 [A3 C#4 F#4]h | B2q^5 [B3 D4 F#4]h | E2q^5 [G3 B3]h^31 | E2q^5 [B3 D4]h^21 | D2q^5 [F3 A3 D4]h^521 | A2q^5 [A3 C4 E4]h^521 | D2q^5 [G3 B3 E4]h^521 | D2q^5 [G3 B3 E4]h | D2q^5 [E3 A3 D4]h^521 | D2q^5 [F#3 A3 D4]h^521 | D2q^5 [A3 C4 F4]h^521 | D2q^5 [A3 C4 E4]h | D2q^5 [G3 B3 E4]h | D2q^5 [E3 A3 D4]h | D2q^5 [F#3 A3 D4]h | E2q^5 [B3 E4 G4]h^521 | F#2q^5 [A3 C#4 F#4]h | B2q^5 [B3 D4 F#4]h | E2q^5 [C#4 E4 A4]h^521 | E2q^5 [A3 C#4 F#4]h | E2q^5 [A3 D4]q^21 [G3 B3 D4]q^521 | [A2 G3]h.^51 | [D2 A2 D3]h.^521",
    "about": "The first half, nearly as written"
   }
  },

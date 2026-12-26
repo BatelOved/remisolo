@@ -55,6 +55,14 @@ function checkVersion(song, id, kind) {
     const strikes = ev.filter(e => !e.rest && !e.tiedFrom), chosen = chooseFingers(ev, h);
     if (!strikes.length) errors.push(`${h}: nothing to play`);
     errors.push(...fingerFaults(ev, h, { chosen, level }));
+    let clef = h === 'R' ? 'treble' : 'bass';               // a clef change must change something and suit the notes after it
+    for (const e of ev) {
+      const next = e.clef ?? clef;
+      if (e.clef && (next !== clef) && !e.rest && e.midis.some(m => next === 'treble' ? m < 55 : m > 64)) errors.push(`${h} bar ${e.bar + 1}: ${e.names} is far outside the new ${next} clef`);
+      clef = next;
+    }
+    if (ev.length && src[h].match(/<(treble|bass)>/g)?.some((t, i, a) => t === (a[i - 1] ?? (h === 'R' ? '<treble>' : '<bass>')))) errors.push(`${h}: a clef is written twice in a row`);
+    if (h === 'L') for (const e of strikes) if (Math.min(...e.midis) >= 74 && e.clef !== 'treble') errors.push(`L bar ${e.bar + 1}: ${e.names} needs the treble clef`);
     let prev = null;
     for (const e of strikes) {
       const span = Math.max(...e.midis) - Math.min(...e.midis);

@@ -68,7 +68,7 @@ const lucia = seq(luciaA, 'A4q G4h', luciaA, 'A4q G4h', luciaB, 'D5q A4q. B4e | 
 const luciaCh = 'C | G7 | G7 | C | C | G7 | G7 | C | C | G7 | G7 | C | C | G7 | G7 | C | C | Dm | F | C | C | G7 | G7 | C | C | Dm | F | C | C | G7 | G7 | C';
 
 // ---- Go Down, Moses ------------------------------------------------------------------------
-const moses = 'C5q^5 C5q^5 B4q^4 B4q^4 | C5q^5 C5q^5 A4h^3 | E4q^1 E4q^1 G#4q.^3 G#4e^3', mosesCh = 'N | Am | Am | E | Am | Am | Am | E | Am';
+const moses = 'C5q^5 C5q^5 B4q^4 B4q^4 | C5q^5 C5q^5 A4h^3 | E4q^1 E4q^1 G#4q.^3 G#4e^3', mosesCh = 'N | Am E | Am | E | Am | Am E | Am | E | Am';
 
 export default [
   {
@@ -84,7 +84,7 @@ export default [
     id: 'go-down-moses', title: 'Go Down, Moses', composer: 'Traditional', origin: 'African American spiritual, 1800s', level: 2, key: 'Am', time: [4, 4], tempo: 76, tags: ['spiritual', 'calm'],
     blurb: 'Enslaved people in the American South sang this story of Moses as a song about their own freedom.',
     versionOrder: ['easy'],
-    versions: { easy: { pickup: 1, R: `E4q^1 | ${moses} | A4h.^4 E4q^1 | ${moses} | A4h.^4 Rq`, L: hand('bass', mosesCh, 4, 1).replaceAll('E2w', 'E3w'), ...W('The verse over quiet bass notes') } },
+    versions: { easy: { pickup: 1, R: `E4q^1 | ${moses} | A4h.^4 E4q^1 | ${moses} | A4h.^4 Rq`, L: hand('bass', mosesCh, 4, 1).replaceAll('E2w', 'E3w').replaceAll('A2h E2h', 'A2h^5 E3h^1'), ...W('The verse over quiet bass notes') } },
     chords: mosesCh
   },
   {

@@ -19,7 +19,7 @@ const eliseA = 'E5s^5 D#5s^4 E5s^5 B4s^2 D5s^4 C5s^3 | A4e^1 Rs C4s^1 E4s^2 A4s^
 const eliseR = `${eliseA} | B4e^5 Rs E4s^1 G#4s^2 B4s^4 | C5e^5 Rs E4s^1 E5s^5 D#5s^4 | ${eliseA} | B4e^5 Rs E4s^1 C5s^4 B4s^3`;
 const eliseAm = 'A2s^5 E3s^2 A3s^1 Rs Re', eliseE = 'E2s^5 E3s^2 G#3s^1 Rs Re';
 const middleR = ['E5e.^4 G4s^1 F5s^5 E5s^4', 'D5e.^3 F4s^1 E5s^4 D5s^3', 'C5e.^2 E4s^1 D5s^3 C5s^2', 'B4e^1 Rs E4s^1 E5s^5 Rs', 'Rs E5s^1 E6s^5 Rs Rs D#5s^4', 'E5e^5 Rs D#5s^4 E5s^5 D#5s^4'];
-const middleL = ['C3s^5 G3s^2 C4s^1 Rs Re', 'G2s^5 G3s^2 B3s^1 Rs Re', eliseAm, 'E2s^5 E3s^2 E4s^1 Rs Rs E4s^5', 'E5s^1 Rs Rs D#5s^2 E5s^1 Rs', 'Rs D#5s^2 E5s^1 Rs Re'];
+const middleL = ['C3s^5 G3s^2 C4s^1 Rs Re', 'G2s^5 G3s^2 B3s^1 Rs Re', eliseAm, 'E2s^5 E3s^2 E4s^1 Rs Rs <treble> E4s^5', 'E5s^1 Rs Rs D#5s^2 E5s^1 Rs', 'Rs D#5s^2 E5s^1 Rs Re'];
 
 const course = [
   {
@@ -38,7 +38,7 @@ const course = [
       {
         id: 'l02', title: 'Notes on the page', goal: 'Read {C4}, {D4} and {E4} and know how long to hold them.', done: 'You read three notes from the page and held each one for its full length.', newNotes: '',
         steps: [
-          explain('Five lines, one idea', 'Music is written on five lines called a staff. Higher on the staff means further right on the keyboard. The curly sign is the treble clef, and it usually belongs to the right hand. {C4} sits on its own little line just below.', 'staff', 'C4 D4 E4'),
+          explain('Five lines, one idea', 'Music is written on five lines called a staff. Higher on the staff means further right on the keyboard. The curly sign is the treble clef, and it usually belongs to the right hand. {C4} sits on its own little line just below. The {C} nearest the middle is called middle {C}.', 'staff', 'C4 D4 E4'),
           explain('Long and short', 'A filled note with a stem lasts one beat. A hollow note with a stem lasts two. A hollow note without a stem lasts four. Count evenly from one to four in every bar.', 'rhythm'),
           rhythm('q q h | q q q q | h h | w |', 76),
           read('C4 D4 E4', 10),
@@ -67,7 +67,7 @@ const course = [
       {
         id: 'l05', title: 'Steps and skips', goal: 'Tell at a glance whether notes are neighbors or jump over a key.', done: 'You told steps from skips and played a tune full of both.', newNotes: '',
         steps: [
-          explain('Line to space, line to line', 'If one note is on a line and the next is in the space beside it, you play the key next door. That is a step. If both are on lines, or both in spaces, you jump over one key. That is a skip.', 'staff', 'C4 E4 G4'),
+          explain('Line to space, line to line', 'If one note is on a line and the next is in the space beside it, you play the key next door. That is a step. If both are on lines, or both in spaces, you jump over one key. That is a skip. Follow the gold mark. The number is your finger.', 'staff', 'C4 E4 G4'),
           play('Steps, then skips', { R: 'C4q^1 D4q^2 E4q^3 F4q^4 | G4q^5 E4q^3 C4h^1 | D4q^2 F4q^4 E4q^3 G4q^5 | C4w^1' }, 76),
           read('C4 E4 G4 D4 F4', 12),
           song('lightly-row')
@@ -465,16 +465,17 @@ const course = [
           explain('The same music, written smaller', 'Beethoven wrote the piece in 3/8. What you played as eighth notes now looks like sixteenth notes, but it sounds the same. Your fingers already know it, so let your eyes catch up.', 'rhythm'),
           play('The theme', { R: `Rq E5s^5 D#5s^4 | ${eliseR} | A4q.^2` }, 46, [3, 8]),
           play('With the rolling left hand', { R: `Rq E5s^5 D#5s^4 | ${eliseR} | A4q.^2`, L: `Rq. | Rq. | ${eliseAm} | ${eliseE} | ${eliseAm} | Rq. | ${eliseAm} | ${eliseE} | ${eliseAm}` }, 44, [3, 8]),
-          song('fur-elise', 'medium')
+          song('fur-elise', 'medium', 80)
         ]
       },
       {
         id: 'l40b', title: 'The echo between the hands', goal: 'Play the middle part of F\u00fcr Elise.', done: 'You passed the echo of F\u00fcr Elise from hand to hand.', newNotes: 'E6',
         steps: [
           explain('Four steps down, then an echo', 'The middle part walks down four steps. Then both hands pass {E5} and {D#5} back and forth, and the right hand touches {E6} once, an octave higher. Keep both hands close together and listen for one even line.', 'grand-staff', 'D#5 E5 E6'),
-          play('Four steps down', { R: `${middleR.slice(0, 3).join(' | ')} | B4q.^1`, L: `${middleL.slice(0, 3).join(' | ')} | E2s^5 E3s^2 E4s^1 Rs Re` }, 44, [3, 8]),
+          play('Four steps down', { R: `A4e^2 Rs B4s^1 C5s^2 D5s^3 | ${middleR.slice(0, 3).join(' | ')} | B4q.^1`, L: `${eliseAm} | ${middleL.slice(0, 3).join(' | ')} | E2s^5 E3s^2 E4s^1 Rs Re` }, 44, [3, 8]),
+          explain('A new clef on the way', 'In the echo the left hand climbs high, so a small treble clef appears on its staff. From there you read its notes like those of the right hand. A small bass clef brings you back.', 'grand-staff', 'E4 D#5 E5'),
           play('The echo', { R: `${middleR.slice(3).join(' | ')} | E5q.^5`, L: `${middleL.slice(3).join(' | ')} | Rq.` }, 40, [3, 8]),
-          play('Down, across and home', { R: `${middleR.join(' | ')} | ${eliseR.split(' | ').slice(0, 1)} | A4q.^1`, L: `${middleL.join(' | ')} | Rq. | ${eliseAm}` }, 44, [3, 8]),
+          play('Down, across and home', { R: `${middleR.join(' | ')} | ${eliseR.split(' | ').slice(0, 1)} | A4q.^1`, L: `${middleL.join(' | ')} | <bass> Rq. | ${eliseAm}` }, 44, [3, 8]),
           old('canon-in-d')
         ]
       },

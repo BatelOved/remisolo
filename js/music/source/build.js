@@ -105,6 +105,7 @@ export function harmonise(text, chords, { time = [4, 4], pickup = 0, floor = 60,
   let i = 0;
   return text.replace(/\[[^\]]*\]\S*|\S+/g, tok => {
     if (tok === '|') return tok;
+    if (tok[0] === '<') return tok;                     // a clef change is not an event
     const e = events[i++];
     if (e.midis.length !== 1 || e.dur < minDur || e.tie || e.tiedFrom) return tok;
     const c = [...all].reverse().find(x => x.at <= e.start + 1e-6), tones = chordTones(c.name), top = e.midis[0];
@@ -204,7 +205,7 @@ export function addFingers(text, handName, { time = [4, 4], pickup = 0, all = tr
   let i = 0, before = null, rest = true;
   const dir = handName === 'R' ? 1 : -1, shown = new Set();
   return text.replace(/\[[^\]]*\]\S*|\S+/g, tok => {
-    if (tok === '|') return tok;
+    if (tok === '|' || tok[0] === '<') return tok;
     const e = events[i++], fs = chosen.get(e.id);
     if (e.rest) { if (e.dur >= 0.5) rest = true; return tok; }
     if (!fs) return tok;
