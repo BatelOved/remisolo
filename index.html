@@ -40,8 +40,8 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;font:15px/1.5 ui-monospace,Menlo
 <section id="s1">
   <h2>1. Cable</h2>
   <p>Connect the piano to the iPad, turn the piano on, then tap Start.</p>
-  <ul><li id="dev">Piano found</li><li id="one">Press any key</li><li id="chord">Press three keys together</li><li id="vel">Press one key softly, then hard</li></ul>
-  <p id="msg" role="status"></p>
+  <ul><li id="dev">Connection found</li><li id="one">Press any key</li><li id="chord">Press three keys together</li><li id="vel">Press one key softly, then hard</li></ul>
+  <p id="msg" role="status"></p><p class="soft" id="raw"></p>
   <button id="b1">Start cable check</button><button id="x1" class="plain">It doesn't work, skip</button>
 </section>
 
@@ -97,7 +97,7 @@ function show() {
     for (const b of $('s' + n).querySelectorAll('button')) b.disabled = n !== r.step;
   }
   $('dev').classList.toggle('ok', !!r.device);
-  $('dev').textContent = r.device ? 'Piano found: ' + r.device : 'Piano found';
+  $('dev').textContent = r.device ? 'Connection found: ' + r.device : 'Connection found';
   $('one').classList.toggle('ok', r.keys > 0);
   $('chord').classList.toggle('ok', r.chord >= 3);
   $('vel').classList.toggle('ok', velOk());
@@ -112,6 +112,7 @@ function show() {
   $('out').textContent = [
     'Cable: ' + r.cable + (r.device ? ' (' + r.device + ')' : ''),
     'Cable keys: ' + r.keys + ', most together: ' + r.chord + ', strength ' + (r.soft || '-') + ' to ' + (r.loud || '-') + ', range ' + (r.low ? name(r.low) + ' to ' + name(r.high) : '-'),
+    'Cable signals: ' + (r.raw || 'nothing received') + ', port ' + (r.port || '-'),
     'Microphone: ' + r.mic + (env.rate ? ', ' + env.rate + ' Hz' : ''),
     'Microphone against cable: ' + (r.pairs.length ? right.length + ' of ' + r.pairs.length + ' right, about ' + (lag ?? '-') + ' ms later' : 'not compared'),
     'Heard without checking: ' + (r.heard2 - r.pairs.length) + ', after unplugging: ' + r.heard3 + ', unplugging ' + r.unplug,
@@ -128,8 +129,38 @@ function note(m, from) { $('big').textContent = name(m); $('from').textContent =
 // Cable
 let access = null, lastKey = null;
 const held = new Set();
+// Shows exactly what arrives, so a silent or unusual connection can be told apart.
+const raw = {count: 0, ticks: 0, last: [], seen: new WeakSet(), key: '', at: 0};
 function onMidi(e) {
-  const [s, m, v] = e.data, cmd = s & 0xf0;
+  if (raw.seen.has(e)) return;
+  raw.seen.add(e);
+  let d = e.data ?? e.detail?.data ?? e.detail ?? [];
+  if (d instanceof ArrayBuffer) d = new Uint8Array(d);
+  d = Array.from(typeof d === 'object' && d.length === undefined ? Object.values(d) : d, Number);
+  const now = performance.now(), key = d.join();
+  if (key === raw.key && now - raw.at < 4) return;   // same message through a second route
+  raw.key = key; raw.at = now;
+  if (d.length && d.every(b => b >= 0xf8)) { raw.ticks++; if (raw.ticks % 20 === 1) traffic(); return; }
+  raw.count++;
+  raw.last = [...raw.last, d.slice(0, 8).map(b => b.toString(16).padStart(2, '0')).join(' ') || 'empty'].slice(-6);
+  traffic();
+  // One delivery can hold several messages, and later ones may leave out the first byte.
+  let status = 0, args = [];
+  for (const b of d) {
+    if (b >= 0xf8) continue;
+    if (b >= 0x80) { status = b; args = []; continue; }
+    args.push(b);
+    const need = (status & 0xe0) === 0xc0 ? 1 : 2;
+    if (status && status < 0xf0 && args.length === need) { if (need === 2) key3(status, args[0], args[1]); args = []; }
+  }
+}
+function traffic() {
+  r.raw = raw.count + ' messages, ' + raw.ticks + ' timing signals' + (raw.last.length ? ', last: ' + raw.last.join(' | ') : '');
+  $('raw').textContent = 'Received from the piano: ' + r.raw;
+  show();
+}
+function key3(s, m, v) {
+  const cmd = s & 0xf0;
   if (cmd === 0x90 && v > 0) {
     held.add(m); note(m, 'From the cable');
     lastKey = {m, t: performance.now(), used: false};
@@ -140,14 +171,24 @@ function onMidi(e) {
     if (r.step === 1 && r.chord >= 3 && velOk()) mark(1, 'done'); else show();
   } else if (cmd === 0x80 || cmd === 0x90) held.delete(m);
 }
+const hooked = new Map();
 const ports = () => access ? [...access.inputs.values()].filter(i => i.state !== 'disconnected') : [];
 function say(t) { $('msg').textContent = t; }
 function listen() {
   const live = ports();
-  for (const i of live) i.onmidimessage = onMidi;
+  for (const id of [...hooked.keys()]) if (!live.some(i => (i.id ?? i.name) === id)) hooked.delete(id);
+  for (const i of live) {
+    const id = i.id ?? i.name;
+    if (hooked.has(id)) continue;
+    hooked.set(id, i);                               // keep the port, or the browser may drop it
+    try { i.onmidimessage = onMidi; } catch {}
+    try { i.addEventListener?.('midimessage', onMidi); } catch {}
+    try { Promise.resolve(i.open?.()).catch(e => { r.port = 'could not open (' + e.name + ')'; show(); }); } catch {}
+  }
+  if (live.length) r.port = live.map(i => (i.state ?? '?') + '/' + (i.connection ?? '?')).join(', ');
   if (live.length) {
     r.device = live.map(i => i.name || 'unnamed').join(', ');
-    if (r.step === 1) say(r.keys ? '' : 'Connected. Now press any key on the piano.');
+    if (r.step === 1) say(r.keys ? '' : 'Found: ' + r.device + '. Now press any key on the piano. If nothing happens, tap Look again and press it once more.');
   } else {
     held.clear();
     if (r.device && r.step >= 2) r.unplug = 'noticed';
@@ -166,7 +207,7 @@ async function startMidi() {
   say('Asking the iPad for permission. If a question appears, tap Allow.');
   const slow = setTimeout(() => { r.cable = 'no answer to the permission request'; say('No answer yet. Close MIDIWeb Browser completely, open this page again and tap Start.'); show(); }, 8000);
   try {
-    access = await navigator.requestMIDIAccess();
+    access = await navigator.requestMIDIAccess(); hooked.clear();
     clearTimeout(slow);
     if (access.addEventListener) access.addEventListener('statechange', listen); else access.onstatechange = listen;
     if (r.cable !== 'works') r.cable = 'allowed, no keys yet';
@@ -178,7 +219,7 @@ async function startMidi() {
     say('The browser refused access to the piano. Tap Look again and choose Allow.'); show();
   }
 }
-$('b1').onclick = startMidi;
+$('b1').onclick = () => { r.raw = ''; $('raw').textContent = ''; startMidi(); };
 
 // Microphone: finds the pitch of one key at a time (YIN method)
 let ctx = null, an = null, buf = null;
