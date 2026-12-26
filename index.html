@@ -25,6 +25,7 @@ button{font-family:inherit;font-size:18px;font-weight:600;min-height:48px;paddin
 button.plain{background:transparent;color:var(--ink);border:1px solid var(--line)}
 button:disabled{opacity:.4}
 ul{list-style:none;padding:0;margin:8px 0 0}
+#mlight{margin-left:auto;display:flex;align-items:center;gap:10px}#mlight button{margin:0}#miclight::before{content:'●';color:var(--line);margin-right:6px}#miclight.on::before{content:'●';color:#e07a00}
 #askname{font-size:26px;font-weight:700}#keys{width:100%;max-width:560px;display:block}#keys .w{fill:#fff;stroke:#8a8f8c}#keys .w.on{fill:var(--go)}#keys .b{fill:#1f2a2e}#keys text{font-size:10px;text-anchor:middle;fill:var(--soft)}
 li::before{content:"○ ";color:var(--soft)}
 li.ok::before{content:"✓ ";color:var(--ok);font-weight:700}
@@ -34,9 +35,9 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;font:15px/1.5 ui-monospace,Menlo
 <body>
 <main>
 <h1>Piano connection check</h1>
-<p class="soft">Nothing is recorded or sent. The results stay on this iPad.</p>
+<p class="soft">The microphone is on only during steps 2 and 3, and stops when you leave this page. Sound is never saved or sent.</p>
 <div id="now"><div id="big" aria-live="polite">–</div>
-<p class="soft" id="from">The last note appears here.</p></div>
+<p class="soft" id="from">The last note appears here.</p><p id="mlight"><span id="miclight">Microphone is off</span> <button id="micoff" class="plain" hidden>Turn off</button></p></div>
 
 <section id="s1">
   <h2>1. Cable</h2>
@@ -58,7 +59,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;font:15px/1.5 ui-monospace,Menlo
   <h2>3. Without the cable</h2>
   <p>Unplug the cable and play 3 more single keys.</p>
   <ul><li id="gone">Unplugging noticed</li><li id="alone">Keys heard: <span id="n3">0</span> of 3</li></ul>
-  <button id="x3" class="plain" disabled>It doesn't work, skip</button>
+  <button id="b3" disabled>Turn microphone on</button><button id="x3" class="plain" disabled>It doesn't work, skip</button>
 </section>
 
 <section id="s4" class="wait">
@@ -89,27 +90,30 @@ const save = () => { try { localStorage.setItem(KEY, JSON.stringify(r)); } catch
 r.opened++;
 const env = {offline: 'not supported', awake: 'wakeLock' in navigator ? 'supported' : 'not supported', rate: ''};
 
-function mark(n, state) { r.status[n] = state; if (r.step === n) r.step = n + 1; show(); }
+function mark(n, state) { r.status[n] = state; if (r.step === n) r.step = n + 1; if (!micNeeded()) micOff(); else show(); }
 const median = a => a.length ? [...a].sort((x, y) => x - y)[Math.floor(a.length / 2)] : null;
 
 function show() {
   for (const n of [1,2,3,4]) {
     const st = r.status[n];
     $('s' + n).className = st || (n > r.step ? 'wait' : '');
-    for (const b of $('s' + n).querySelectorAll('button')) b.disabled = n !== r.step || (b.id === 'b2' && r.mic === 'on' && !!track);
+    for (const b of $('s' + n).querySelectorAll('button')) b.disabled = n !== r.step || (/^b[23]$/.test(b.id) && (!!track || starting));
   }
   $('dev').classList.toggle('ok', !!r.device);
   $('dev').textContent = r.device ? 'Piano found: ' + r.device : 'Piano found';
   $('one').classList.toggle('ok', r.keys > 0);
   $('chord').classList.toggle('ok', r.chord >= 3);
   $('vel').classList.toggle('ok', velOk());
-  $('mic').classList.toggle('ok', r.mic === 'on');
+  $('mic').classList.toggle('ok', r.mic === 'on' || r.mic === 'worked');
   $('heard').classList.toggle('ok', r.heard2 >= 8);
   $('n2').textContent = Math.min(8, r.heard2);
   $('gone').classList.toggle('ok', r.unplug === 'noticed');
   $('alone').classList.toggle('ok', r.heard3 >= 3);
   $('n3').textContent = Math.min(3, r.heard3);
   drawAsk();
+  $('miclight').textContent = track ? 'Microphone is on' : 'Microphone is off';
+  $('miclight').className = track ? 'on' : '';
+  $('micoff').hidden = !track;
   $('kept').classList.toggle('ok', r.status[4] === 'done');
   const right = r.pairs.filter(p => p.ok), lag = median(right.map(p => p.ms));
   $('out').textContent = [
@@ -279,6 +283,7 @@ function answer(m) {
   if (r.heard2 >= ASK.length) mark(2, 'done'); else show();
 }
 function hear() {
+  if (!an) return;
   requestAnimationFrame(hear);
   an.getFloatTimeDomainData(buf);
   let s = 0;
@@ -302,17 +307,38 @@ function onHeard(m) {
   }
 }
 $('missed').onclick = () => { if (askNow() !== undefined) answer(0); };
-$('b2').onclick = async () => {
-  $('b2').disabled = true;
+// The microphone is on only during steps 2 and 3. Sound is examined and dropped, never kept.
+let stream = null, starting = false;
+const micNeeded = () => (r.step === 2 || r.step === 3) && !document.hidden;
+function micOff() {
+  if (stream) for (const t of stream.getTracks()) t.stop();
+  if (ctx) ctx.close().catch(() => {});
+  stream = ctx = an = track = null;
+  if (buf) buf.fill(0);
+  show();
+}
+async function micOn() {
+  if (starting || stream) return;
+  starting = true; show();
   try {
-    ctx = ctx || new (window.AudioContext || window.webkitAudioContext)({latencyHint: 'interactive'});
-    ctx.resume();
-    const stream = await navigator.mediaDevices.getUserMedia({audio: {echoCancellation: false, noiseSuppression: false, autoGainControl: false}});
-    an = ctx.createAnalyser(); an.fftSize = 2048; buf = new Float32Array(2048);
-    ctx.createMediaStreamSource(stream).connect(an);
-    env.rate = ctx.sampleRate; r.mic = 'on'; track = makeTracker(); show(); hear();
-  } catch (e) { r.mic = 'refused (' + (e.name || 'not available') + ')'; mark(2, 'fail'); }
-};
+    const c = new (window.AudioContext || window.webkitAudioContext)({latencyHint: 'interactive'});
+    ctx = c; c.resume();
+    stream = await navigator.mediaDevices.getUserMedia({audio: {echoCancellation: false, noiseSuppression: false, autoGainControl: false}});
+    starting = false;
+    if (!micNeeded()) { micOff(); return; }
+    an = c.createAnalyser(); an.fftSize = 2048; buf = new Float32Array(2048);
+    c.createMediaStreamSource(stream).connect(an);
+    env.rate = c.sampleRate; r.mic = 'on'; track = makeTracker(); show(); hear();
+  } catch (e) {
+    starting = false; micOff();
+    r.mic = 'refused (' + (e.name || 'not available') + ')';
+    if (r.step === 2) mark(2, 'fail'); else show();
+  }
+}
+$('b2').onclick = $('b3').onclick = micOn;
+$('micoff').onclick = micOff;
+document.addEventListener('visibilitychange', () => { if (document.hidden) micOff(); });
+addEventListener('pagehide', micOff);
 
 $('x1').onclick = () => { if (r.cable === 'not run') r.cable = 'skipped'; say(''); mark(1, 'fail'); };
 $('x2').onclick = () => { if (r.mic === 'not run') r.mic = 'skipped'; mark(2, 'fail'); };
@@ -321,8 +347,9 @@ $('copy').onclick = async () => {
   try { await navigator.clipboard.writeText($('out').textContent); $('copy').textContent = 'Copied'; }
   catch { getSelection().selectAllChildren($('out')); $('copy').textContent = 'Selected, tap Copy'; }
 };
-$('reset').onclick = () => { try { localStorage.removeItem(KEY); } catch {} location.reload(); };
+$('reset').onclick = () => { r = blank(); save(); location.reload(); };
 
+r.mic = r.mic === 'on' ? 'worked' : r.mic;
 if (r.step === 4 && r.opened > 1) { r.status[4] = 'done'; r.step = 5; }
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').then(() => { env.offline = 'ready'; show(); }, () => { env.offline = 'failed'; show(); });
 show();
