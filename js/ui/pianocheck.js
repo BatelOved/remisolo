@@ -3,10 +3,10 @@ import { h, fill } from './dom.js';
 import { icon } from './icons.js';
 import { btn, ib, dialog } from './widgets.js';
 import { createPiano, rangeFor } from './piano.js';
-import { problemOf } from './listen.js';
+import { BLOCKED, problemOf } from './listen.js';
 import { soundCheck } from './soundcheck.js';
 
-export const APP_VERSION = '1.1';
+export const APP_VERSION = '1.2';
 const STEPS = [
   { keys: [60], where: 'In the middle of the piano, left of a group of two black keys.' }, { keys: [62], where: 'One key to the right.' }, { keys: [64], where: 'One more to the right.' },
   { keys: [65], where: 'And the next one.' }, { keys: [67], where: 'One more.' }, { keys: [64], where: 'Back two keys to the left.' },
@@ -14,14 +14,17 @@ const STEPS = [
 ];
 
 /** The answer as text, for copying. */
-export function checkReport({ rows, name, source, device, delay, lag, noise, rate, problem, screen, browser, date }) {
+export function checkReport({ rows, name, source, device, delay, lag, noise, rate, problem, screen, browser, date, flow = null, trail = [] }) {
   const list = l => l.length ? l.map(name).join(' ') : 'nothing';
   return [
     `Remisolo ${APP_VERSION}, Check my piano, ${date}`,
     `Listening: ${source}${device ? ` (${device})` : ''}`,
     `Asked > heard: ${rows.map(r => `${list(r.keys)} > ${list(r.heard)}`).join(', ')}`,
     `Delay: ${delay == null ? 'not measured' : `${delay} ms`}${lag == null ? '' : `, arrives after ${lag} ms`}`,
-    `Room noise: ${noise ?? 'not measured'}`, `Sample rate: ${rate ? `${rate} Hz` : 'unknown'}`, `Problem: ${problem ?? 'none'}`, `Screen: ${screen}`, `Browser: ${browser}`
+    `Room noise: ${noise ?? 'not measured'}`, `Sample rate: ${rate ? `${rate} Hz` : 'unknown'}`, `Problem: ${problem ?? 'none'}`, `Screen: ${screen}`, `Browser: ${browser}`,
+    ...(rows.some(r => r.sound) ? ['Measurements (numbers only, no sound):', ...rows.map(r => `${list(r.keys)}: ${r.sound ? `${r.sound.level} dB over ${r.sound.floor}, breaks ${r.sound.clicks}, tones ${r.sound.tones.map(t => `${t.hz}(${t.db})`).join(' ') || 'none'}` : 'nothing measured'}; ideas ${r.ideas?.join(' ') || 'none'}`)] : []),
+    ...(trail.length ? [`Microphone opened by: ${trail.map(t => `${t.way} ${t.ok ? 'works' : 'silent'} (peak ${t.peak ? `${Math.round(20 * Math.log10(t.peak))} dB` : 'none'}, engine ${t.engine}, ${t.rate} Hz${t.muted ? ', muted' : ''}, ${t.ms} ms)`).join('; ')}`] : []),
+    ...(flow ? [`Stream: ${Object.entries(flow).map(([k, v]) => `${k} ${v}`).join(', ')}`] : [])
   ].join('\n');
 }
 export const rowOk = r => r.heard.length === r.keys.length && r.keys.every(m => r.heard.includes(m));
@@ -42,16 +45,17 @@ export function screen(ctx, el, scope) {
 
   function start() {
     ctx.audio.unlock(); run?.close(); run = scope.child();
-    const mine = run, rows = [], lags = [], [from, to] = rangeFor([52, 76], innerWidth > 900 ? 17 : 14);
+    const mine = run, rows = [], lags = [], ideas = []; let probe = null, flow = null; const [from, to] = rangeFor([52, 76], innerWidth > 900 ? 17 : 14);
     let at = -1, open = false, problem = null, source = how(), device = null, asked = 0;
     const piano = createPiano({ from, to, names: ctx.names, show: 'all', onDown: m => ctx.input.press(m), onUp: m => ctx.input.release(m) });
     const ask = h('div.ask'), where = h('p.big'), reply = h('div.reply', { role: 'status' }), pips = h('div.pips', { 'aria-hidden': 'true' }, STEPS.map(() => h('i')));
     const none = btn('Nothing happened', () => take([]), { kind: 'soft' });
     fill(body, h('div.task', ask, where, reply, pips, none)); fill(dock, h('div.keysbox', piano.el));
     let got = [];
-    const look = () => { const s = ctx.input.status ?? {}; if (document.hidden) return; /* leaving the app is no fault of the microphone */ if (s.source !== 'none') source = s.source === 'cable' ? 'cable' : 'microphone'; device = s.device ?? device; if (s.problem) problem = s.problem; if (['refused', 'unsupported', 'interrupted'].includes(s.problem) && ctx.listening.active && !asked) { asked = 1; ctx.listening.help().then(() => { asked = 0; }); } };
-    mine.listen(ctx.input, 'status', look); Promise.resolve(ctx.listening.begin(mine)).then(() => { if (run === mine && !mine.closed) look(); });
+    const look = () => { const s = ctx.input.status ?? {}; if (document.hidden) return; /* leaving the app is no fault of the microphone */ if (s.source !== 'none') source = s.source === 'cable' ? 'cable' : 'microphone'; device = s.device ?? device; if (s.problem) problem = s.problem; if (BLOCKED.includes(s.problem) && ctx.listening.active && !asked) { asked = 1; ctx.listening.help().then(() => { asked = 0; }); } };
+    mine.listen(ctx.input, 'status', look); Promise.resolve(ctx.listening.begin(mine)).then(() => { if (run === mine && !mine.closed) { look(); probe = ctx.input.probe?.() ?? null; probe?.mark(); } });
     mine.listen(ctx.input, 'note', e => {
+      if (e.type === 'on' && e.source === 'mic') ideas.push(`${ctx.note(e.midi, true)}@${(e.confidence ?? 1).toFixed(2)}`);
       if (e.type !== 'on' || !open) return;
       if ((e.confidence ?? 1) < 0.5) { reply.className = 'reply'; reply.textContent = 'I heard something, but not clearly. Once more?'; return; }
       if (e.source !== 'screen') lags.push(performance.now() - e.time);
@@ -60,8 +64,10 @@ export function screen(ctx, el, scope) {
       if (want.length === 1) take(got); else { reply.className = 'reply'; reply.textContent = got.map(m => ctx.note(m)).join(', '); if (want.every(m => got.includes(m))) take(got); else if (got.length === 1) { const n = at; mine.timeout(() => { if (open && at === n) take(got); }, 2500); } }
     });
     function next() {
+      if (at >= 0 && probe) { rows[at].sound = probe.describe(); rows[at].ideas = ideas.slice(0, 8); flow = probe.flow(); }
+      ideas.length = 0; probe?.mark();
       at++; got = []; piano.clear(); reply.textContent = '';
-      if (at >= STEPS.length) { mine.close(); done({ rows, lags, problem, source, device }); return; }
+      if (at >= STEPS.length) { probe?.stop(); mine.close(); done({ rows, lags, problem, source, device, flow }); return; }
       const s = STEPS[at]; [...pips.children].forEach((p, i) => p.classList.toggle('now', i === at));
       fill(ask, s.keys.length > 1 ? 'Together: ' : 'Play ', s.keys.map((m, i) => [i ? ' ' : '', h('em', { class: 'pop' }, ctx.note(m))])); where.textContent = s.where;
       s.keys.forEach(m => piano.set(m, 'hint')); ctx.input.setExpected?.([]);   // no hints for the listener: this is a test
@@ -77,9 +83,9 @@ export function screen(ctx, el, scope) {
     next();
   }
 
-  function done({ rows, lags, problem, source, device }) {
+  function done({ rows, lags, problem, source, device, flow }) {
     const good = rows.filter(rowOk).length, silent = rows.every(r => !r.heard.length), mic = source === 'microphone', cable = source === 'cable', s = ctx.settings;
-    const text = checkReport({ rows, name: m => ctx.note(m, true), source, device, delay: mic ? s.micOffsetMs ?? null : cable ? 0 : null, lag: lags.length ? Math.round(lags.reduce((a, b) => a + b, 0) / lags.length) : null, noise: mic ? (problem === 'noisy' ? 'loud' : 'normal') : 'not used', rate: ctx.audio.context?.sampleRate, problem, screen: `${innerWidth} x ${innerHeight}`, browser: navigator.userAgent, date: new Date().toLocaleDateString('en-CA') });
+    const text = checkReport({ rows, name: m => ctx.note(m, true), source, device, delay: mic ? s.micOffsetMs ?? null : cable ? 0 : null, lag: lags.length ? Math.round(lags.reduce((a, b) => a + b, 0) / lags.length) : null, noise: mic ? (problem === 'noisy' ? 'loud' : 'normal') : 'not used', rate: ctx.audio.context?.sampleRate, problem, screen: `${innerWidth} x ${innerHeight}`, browser: navigator.userAgent, date: new Date().toLocaleDateString('en-CA'), flow, trail: mic ? ctx.input.micTrail ?? [] : [] });
     const copy = async () => { try { await navigator.clipboard.writeText(text); ctx.toast('Copied. Paste it wherever you need it.'); } catch { showText(text); } };
     const title = good === rows.length ? 'Everything arrives' : silent ? 'No keys arrived' : good >= 7 ? 'Nearly everything arrives' : 'Some keys are not heard right';
     const advice = good === rows.length ? (cable ? 'The cable works. Every key comes through exactly.' : mic ? 'The microphone hears your piano well.' : 'The keys on the screen work. Run this once more with your piano when it is near.')

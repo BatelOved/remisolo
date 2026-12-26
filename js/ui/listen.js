@@ -8,10 +8,13 @@ export const PROBLEM = {
   refused: { label: 'Microphone blocked', title: 'The microphone is blocked', text: 'The browser is not allowed to use it. Open the iPad’s Settings, find the app you opened Remisolo in (MIDIWeb Browser or Safari) and switch Microphone on. Then come back and tap Try again.' },
   unsupported: { label: 'No microphone', title: 'There is no microphone to use', text: 'This browser gives Remisolo no microphone. On an iPad, open Remisolo in MIDIWeb Browser or Safari. You can still play with a cable or with the keys on the screen.' },
   interrupted: { label: 'Microphone interrupted', title: 'The microphone was interrupted', text: 'Another app took it, for example a call, or the iPad was locked. Close the other app, then tap Try again.' },
+  silent: { label: 'Microphone is silent', title: 'The microphone sends no sound', text: 'It is on, but only silence comes in. Close other apps that use the microphone, take off a cover that lies over the iPad, and disconnect headphones. Then tap Try again. If it stays silent, close the browser completely and open Remisolo again.' },
   noisy: { label: 'Noisy room', title: 'It is loud in here', text: 'I hear your piano, but other sounds get mixed in. Turn music and voices down, bring the iPad closer to the piano, or turn the piano up a little. Notes I am not sure about never lower your score.' },
   left: { label: 'Microphone off', title: 'You left the app', text: 'Remisolo stops listening as soon as you go somewhere else. That is on purpose. Tap Try again to go on.' },
   'no-answer': { label: 'No answer from the cable', title: 'The browser did not answer', text: 'It was asked for the piano, but nothing came back. Close any question the browser is still showing, unplug the cable, plug it in again and tap Try again. If that does not help, close the browser app completely and open it again.' }
 };
+/** Problems that stop listening altogether. */
+export const BLOCKED = ['refused', 'unsupported', 'interrupted', 'silent'];
 export const problemOf = p => PROBLEM[p] ?? { label: 'Can’t hear the piano', title: 'Remisolo can’t hear your piano', text: 'The browser gave no sound to work with. Close other apps that use the microphone and try again.' };
 
 export function createListening(ctx) {

@@ -5,6 +5,7 @@ import { engrave, barAt, barStart } from './engrave.js';
 import { createPiano, rangeFor, isBlack } from './piano.js';
 import { icon } from './icons.js';
 import { countKeys } from './widgets.js';
+import { BLOCKED } from './listen.js';
 import { playedTempo, replayTimeline, looksWaited } from './words.js';
 import { createJudge } from '../engine/judge.js';
 
@@ -12,7 +13,6 @@ import { createJudge } from '../engine/judge.js';
 const MARKS = { ok: 'M-6 0-2 4 6-5', ea: 'M-2 0 1.5 3.5 8-4.500M-5 0h-7M-8.500-3.500-12 0l3.500 3.500', la: 'M-8 0-4.500 3.500 2-4.500M5 0h7M8.500-3.500 12 0 8.500 3.500', no: 'M-5-5 5 5M5-5-5 5', mi: 'M-5 0a5 5 0 1 0 10 0a5 5 0 1 0-10 0', un: 'M-6 0h12' };
 const KIND = { correct: 'ok', early: 'ea', late: 'la', wrong: 'no', missed: 'mi', unsure: 'un' };
 const STATES = ['correct', 'early', 'late', 'wrong', 'missed', 'unsure'];
-const BLOCKED = ['refused', 'unsupported', 'interrupted'];
 /** What the marks mean, for the replay and the options. */
 export const legend = () => h('div.legend', [['ok', 'check', 'right'], ['near', 'early', 'a little early'], ['near', 'late', 'a little late'], ['bad', 'cross', 'wrong key'], ['bad', 'ring', 'missed'], ['unsure', 'unsure', 'not heard clearly']].map(([c, i, t]) => h('span', { style: { color: `var(--${c})` } }, icon(i, 22), t)));
 

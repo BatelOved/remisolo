@@ -11,9 +11,10 @@ const TEST_KEYS = [60, 67, 52, 72];
 /**
  * getSettings() may return { micOffsetMs, tuningCents }.
  * getPlaying(): optional, keys the app is sounding now (audio.sounding), so its own sound is not taken for the learner's.
+ * getSound(): optional, the app's own sound engine (audio.context); it rests for a moment when the microphone stays silent otherwise.
  * env: replaces browser parts in tests.
  */
-export function createInput({ getSettings = () => ({}), getPlaying = null, env = globalThis } = {}) {
+export function createInput({ getSettings = () => ({}), getPlaying = null, getSound = null, env = globalThis } = {}) {
   const nav = env.navigator, doc = env.document, now = () => env.performance.now();
   const handlers = { note: new Set(), status: new Set() };
   let checking = false, wanted = false, problem = null, expected = [], playing = [], status = { source: 'none', device: null, micOn: false, problem: null }, shown = '';
@@ -35,7 +36,8 @@ export function createInput({ getSettings = () => ({}), getPlaying = null, env =
   // ---- microphone
   let recent = [], quiet = [];
   const mic = createMic({
-    nav, AudioCtx: env.AudioContext ?? env.webkitAudioContext, Worklet: env.AudioWorkletNode, now,
+    nav, AudioCtx: env.AudioContext ?? env.webkitAudioContext, Worklet: env.AudioWorkletNode, now, getSound, wait: env.micWait,
+    every: env.setInterval?.bind(env) ?? setInterval, cancel: env.clearInterval?.bind(env) ?? clearInterval,
     makeDetector: rate => {
       const d = createDetector({ sampleRate: rate, tuningCents: settings().tuningCents ?? 0 });
       d.setExpected(expected); recent = []; quiet = [];
@@ -103,6 +105,11 @@ export function createInput({ getSettings = () => ({}), getPlaying = null, env =
     press(midi, velocity = 80) { onScreen.add(midi); emit('note', { type: 'on', midi, velocity, time: now(), source: 'screen', confidence: 1 }); },
     release(midi) { if (onScreen.delete(midi)) emit('note', { type: 'off', midi, velocity: 0, time: now(), source: 'screen', confidence: 1 }); },
 
+    /** Measurements of the arriving sound for "Check my piano", or null without a microphone: { mark(), describe(), flow(), stop() }. */
+    probe: () => mic.probe(),
+    /** The ways the microphone was last opened, and what each brought. */
+    get micTrail() { return mic.trail; },
+
     /** Ends a running calibration and closes the microphone. */
     cancelCalibrate() { if (checking) input.stopListening(); },
 
@@ -145,7 +152,7 @@ export function createInput({ getSettings = () => ({}), getPlaying = null, env =
         const result = { offsetMs: Math.round(offsetMs), tuningCents, noise: +noise.toFixed(5), keys, ok: keys.filter(k => k.heard === k.midi).length >= 3 };
         onStep({ kind: 'done', result });
         return result;
-      } finally { checking = false; stopKeys(); s.watch = s.tap = null; if (!was) input.stopListening(); }
+      } finally { checking = false; stopKeys(); s.watch = s.listen = null; if (!was) input.stopListening(); }
     }
   };
   return input;
@@ -154,11 +161,11 @@ export function createInput({ getSettings = () => ({}), getPlaying = null, env =
 /** Plays five short ticks from the speaker and finds them in the microphone: the full way out and back in milliseconds, or null. */
 async function measureDelay(s, wait) {
   const ctx = s.ctx, rate = ctx.sampleRate, n = Math.round(rate * 0.012), f = 2600, times = [], pieces = [];
-  s.tap = (t, x) => pieces.push([t, x.slice()]);
+  s.listen = (t, x) => pieces.push([t, x.slice()]);
   const b = ctx.createBuffer(1, n, rate), d = b.getChannelData(0);
   for (let i = 0; i < n; i++) d[i] = 0.5 * Math.sin(2 * Math.PI * f * i / rate) * Math.sin(Math.PI * i / n);
   for (let k = 0; k < 5; k++) { const at = ctx.currentTime + 0.15 + k * 0.3, q = ctx.createBufferSource(); q.buffer = b; q.connect(ctx.destination); q.start(at); times.push(at); }
-  await wait(2100); s.tap = null;
+  await wait(2100); s.listen = null;
   const found = times.map(at => tickDelay(pieces, rate, at, f)).filter(v => v !== null).sort((a, b) => a - b);
   for (const p of pieces) p[1].fill(0);
   if (found.length < 3) return null;

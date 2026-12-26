@@ -25,7 +25,7 @@ try {
   let soundProblem = false;
   try { await audio.load(p => progress(0.4 + 0.6 * p)); } catch (e) { console.warn('Sounds did not load', e); soundProblem = true; }
   const input = engine.createInput({ getSettings: () => { const s = coach.settings; return { ...s, micOffsetMs: s.micOffsetMs ?? undefined }; },   // not measured yet: the engine uses its own estimate
-     getPlaying: () => audio.sounding?.() ?? [] });
+     getPlaying: () => audio.sounding?.() ?? [], getSound: () => audio.context });
   progress(1);
   shell.start({ music, coach, audio, input, theme, soundProblem });
   splash.style.opacity = '0';

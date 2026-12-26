@@ -4,8 +4,10 @@ import { createInput } from '../js/engine/index.js';
 import { makeReader } from '../js/engine/cable.js';
 import { tickDelay } from '../js/engine/index.js';
 import { FakePort, FakeTarget, fakeWorld, settle } from './engine-fakes.js';
+import { playSession } from '../js/audio/session.js';
+import { newSamples } from '../js/engine/capture.js';
 
-const make = async (opts, port) => { const w = fakeWorld(opts), input = createInput({ env: w.env }), notes = [], states = []; input.on('note', e => notes.push(e)); input.on('status', s => states.push(s)); if (port) w.access.inputs.set(port.id, port); return { w, input, notes, states }; };
+const make = async (opts, port) => { const w = fakeWorld(opts), input = createInput({ env: w.env }), notes = [], states = []; input.on('note', e => notes.push(e)); input.on('status', s => states.push(s)); if (port) w.access.inputs.set(port.id, port); return { w, input, notes, states, idle: w.timers() }; };
 const short = l => l.map(e => `${e.type}${e.midi}`).join(' ');
 
 test('cable: every delivery style gives each note once', async () => {
@@ -72,7 +74,7 @@ test('microphone: every way out releases it completely', async () => {
     freeze: ({ w }) => w.doc.fire('freeze'),
     ended: ({ w }) => w.log.tracks[0].onended(),
     muted: ({ w }) => w.log.tracks[0].onmute(),
-    interrupted: ({ w }) => { w.log.contexts[0].state = 'interrupted'; w.log.contexts[0].onstatechange(); }
+    interrupted: ({ w }) => { const c = w.log.contexts.at(-1); c.state = 'interrupted'; c.onstatechange(); }
   };
   for (const [name, leave] of Object.entries(exits)) for (const worklet of [true, false]) {
     const x = await make({ worklet }); await x.input.startListening({ mic: true }); assert.ok(x.input.status.micOn, name);
@@ -81,6 +83,40 @@ test('microphone: every way out releases it completely', async () => {
     const n = x.notes.length; x.w.log.wires.forEach(f => f(new Float32Array(512).fill(0.3))); assert.equal(x.notes.length, n);
     x.w.doc.hidden = false; x.w.doc.fire('visibilitychange'); x.w.tick(); await settle(); assert.equal(x.w.micLive(), false, name + ' stays off');
   }
+});
+test('microphone: a way that brings only silence is given up for the next, and nothing of it stays open', async () => {
+  const cases = [[[], 'meter'], [['meter'], 'worklet'], [['meter', 'worklet'], 'script']];
+  for (const [silent, wins] of cases) {
+    const x = await make({ silent }); await x.input.startListening({ mic: true });
+    assert.ok(x.input.status.micOn, wins); assert.equal(x.input.micTrail.at(-1).way, wins); assert.ok(x.input.micTrail.every((t, i, l) => t.ok === (i === l.length - 1)));
+    assert.equal(x.w.log.contexts.filter(c => c.state !== 'closed').length, 1); assert.equal(x.w.log.asks, 1, 'asked only once');
+    x.input.stopListening(); assert.equal(x.w.micLive(), false); assert.equal(x.w.timers(), x.idle, 'no timer left');
+    await x.input.startListening({ mic: true }); assert.equal(x.input.micTrail.length, 1, 'the way that worked comes first'); x.input.stopListening();
+  }
+});
+test('microphone: nothing but silence is reported and closed, at the start and later on', async () => {
+  const x = await make({ silent: ['meter', 'worklet', 'script'] }); await x.input.startListening({ mic: true });
+  assert.equal(x.input.status.problem, 'silent'); assert.equal(x.input.listening, false); assert.equal(x.w.micLive(), false); assert.equal(x.input.micTrail.length, 5);
+  const y = await make({}); await y.input.startListening({ mic: true }); for (let i = 0; i < 5; i++) y.w.tick(); assert.ok(y.input.status.micOn);
+  for (let i = 0; i < 3; i++) y.w.tick(); assert.equal(y.input.status.problem, 'silent'); assert.equal(y.w.micLive(), false);
+});
+test('microphone: leaving while the ways are being tried closes everything', async () => {
+  for (const ms of [1, 30, 70, 130, 180, 215]) {
+    const x = await make({ silent: ['meter', 'worklet', 'script'] }), p = x.input.startListening({ mic: true });
+    await new Promise(r => setTimeout(r, ms)); x.input.stopListening(); await p; await settle(); await new Promise(r => setTimeout(r, 50));
+    assert.equal(x.w.micLive(), false, `after ${ms} ms`); assert.equal(x.input.status.micOn, false); assert.equal(x.input.status.problem, null); assert.equal(x.w.timers(), x.idle);
+  }
+});
+test('microphone: the app never switches the tablet to "playing only" while it listens', async () => {
+  const x = await make({}), nav = x.w.env.navigator, seen = []; let kind = 'playback';
+  nav.audioSession = { get type() { return kind; }, set type(v) { kind = v; seen.push(v); } };
+  const p = x.input.startListening({ mic: true }); playSession(nav); assert.equal(kind, 'auto'); await p; playSession(nav); assert.equal(kind, 'auto');
+  x.input.stopListening(); assert.equal(kind, 'playback'); assert.deepEqual(seen, ['auto', 'playback']);
+});
+test('sound meter: readings are joined without a seam, whatever the clock says', () => {
+  const x = Float32Array.from({ length: 6000 }, () => Math.random() - 0.5), buf = x.slice(1000, 3048);
+  for (const [n, guess] of [[0, 128], [480, 512], [480, 384], [1900, 0], [1984, 9999]]) assert.equal(newSamples(buf, x.slice(3048 - n - 64, 3048 - n), guess), n);
+  assert.equal(newSamples(buf, x.slice(0, 64), 5000), -1); assert.equal(newSamples(new Float32Array(2048), new Float32Array(64), 512), 512);
 });
 test('microphone: permission that arrives after leaving is thrown away', async () => {
   for (const leave of ['stop', 'hidden', 'cable']) {

@@ -7,7 +7,7 @@ import { createStage, legend } from './stage.js';
 import { barNumber } from './engrave.js';
 import { parseVersion } from '../core/notation.js';
 import { versionName } from './songs.js';
-import { problemOf } from './listen.js';
+import { BLOCKED, problemOf } from './listen.js';
 import { soundCheck } from './soundcheck.js';
 import { headline, factText, unsureText, barsWord, wholeSong, easier, barMark } from './words.js';
 
@@ -79,7 +79,7 @@ export function screen(ctx, el, scope, p) {
 
   /** Nothing to judge: say what to do, by the way the app was listening. */
   function unheard() {
-    const st = ctx.input.status ?? {}, cable = st.source === 'cable', keys = ctx.settings.listenWith === 'screen', blocked = ['refused', 'unsupported', 'interrupted'].includes(st.problem);
+    const st = ctx.input.status ?? {}, cable = st.source === 'cable', keys = ctx.settings.listenWith === 'screen', blocked = BLOCKED.includes(st.problem);
     const tips = cable ? ['Is the piano switched on?', 'Press a few keys and watch them light up under “Check my piano”.', 'Pull the cable out, put it back in, and try again.']
       : keys ? ['Remisolo listens to the keys on the screen now. Tap them to play.', 'To play on your piano, choose the microphone or connect a cable in Settings, under Listening.']
         : ['Move the iPad closer, best onto the music stand.', 'Take headphones out of the piano. They switch its speakers off.', 'Turn the piano up a little, and other sounds down.'];

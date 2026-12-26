@@ -1,6 +1,7 @@
 // All sound the app makes: the sampled piano, the metronome, the backing band and the player that keeps time.
 import { createTransport } from './transport.js';
 import { createClock } from './clock.js';
+import { playSession } from './session.js';
 import { writeBand } from './band.js';
 import { makeKit, makeRoom, makeLoop } from './kit.js';
 
@@ -199,7 +200,7 @@ export function createAudio({ env = globalThis } = {}) {
     /** Call from a tap. Safe to call again and again. */
     unlock() {
       wanted = true;
-      try { if (nav?.audioSession && nav.audioSession.type !== 'play-and-record') nav.audioSession.type = 'playback'; } catch {}   // sound also with the mute switch on
+      playSession(nav);                                                     // sound also with the mute switch on
       build();
       if (ctx.state !== 'running') { wake(); const b = ctx.createBuffer(1, 1, ctx.sampleRate), s = ctx.createBufferSource(); s.buffer = b; s.connect(ctx.destination); s.start(); }
       return ctx.state === 'running';

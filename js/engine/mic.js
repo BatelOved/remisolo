@@ -1,21 +1,42 @@
 // The microphone. Opens only when asked, and closes completely: track stopped, audio engine closed, samples wiped.
 // Sound is examined in memory as it arrives and dropped. It is never stored or sent.
 import { createClock } from '../audio/clock.js';
+import { endMicSession, micSession } from '../audio/session.js';
+import { TAPS } from './capture.js';
+import { createProbe } from './probe.js';
 
-export function createMic({ nav, AudioCtx, Worklet, now, makeDetector, onEvents, onState }) {
-  let token = 0, live = null, opening = null, starting = null;
+const PLAIN = { echoCancellation: false, noiseSuppression: false, autoGainControl: false };
+// Ways to open the microphone, best first. Some browsers open it, show it as on, and then deliver pure silence. A real microphone
+// is never perfectly silent, so a way counts only once it has delivered sound. The one that worked is used first the next time.
+//   session: what the tablet is told, tap: see capture.js, renew: sound engine made after the microphone opened,
+//   ask: open the microphone again with this wish, hush: the app's own sound engine rests while the microphone opens
+const WAYS = [
+  { name: 'meter', session: 'auto', tap: 'meter' },
+  { name: 'meter+new engine', session: 'auto', tap: 'meter', renew: true },
+  { name: 'worklet', session: 'play-and-record', tap: 'worklet', renew: true },
+  { name: 'script', session: 'play-and-record', tap: 'script', renew: true },
+  { name: 'meter+asked again', session: 'play-and-record', tap: 'meter', renew: true, ask: true, hush: true }
+];
+const QUIET_CHECKS = 6;                                                    // seconds of pure silence after which an open microphone counts as dead
 
+export function createMic({ nav, AudioCtx, Worklet, now, every, cancel, wait = 900, getSound = null, makeDetector, onEvents, onState }) {
+  let token = 0, live = null, opening = null, starting = null, best = null, trail = [];
+  const env = { every, cancel, Worklet };
+
+  function untap(s) {                                                      // lets go of the way in, keeps the microphone
+    try { s.tap?.stop(); } catch {} s.tap = null;
+    try { s.source?.disconnect(); } catch {} s.source = null;
+  }
+  function shut(s) { if (s.ctx) { s.ctx.onstatechange = null; try { Promise.resolve(s.ctx.close()).catch(() => {}); } catch {} s.ctx = null; } }
+  function release(s) { for (const t of s.stream?.getTracks?.() ?? []) { t.onended = t.onmute = null; try { t.stop(); } catch {} } s.stream = null; }
+  function unhush(s) { const c = s.hushed; s.hushed = null; if (c) try { Promise.resolve(c.resume()).catch(() => {}); } catch {} }
   function drop(s) {                                                       // releases everything a session holds
     if (!s) return;
-    for (const t of s.stream?.getTracks?.() ?? []) { t.onended = t.onmute = null; try { t.stop(); } catch {} }
-    try { s.node?.port?.postMessage('stop'); if (s.node?.port) s.node.port.onmessage = null; } catch {}
-    if (s.node) s.node.onaudioprocess = null;
-    for (const n of [s.source, s.node, s.mute]) try { n?.disconnect(); } catch {}
-    if (s.ctx) { s.ctx.onstatechange = null; try { Promise.resolve(s.ctx.close()).catch(() => {}); } catch {} s.ctx = null; }
-    s.detector?.clear(); s.tap = null; s.stream = null;
-    if (!live && !opening) session('playback');
+    if (s.guard) { cancel(s.guard); s.guard = null; }
+    release(s); untap(s); shut(s); unhush(s);
+    s.detector?.clear(); s.probe?.clear(); s.listen = s.probe = null;
+    if (!live && !opening) endMicSession(nav);
   }
-  const session = kind => { try { if (nav.audioSession) nav.audioSession.type = kind; } catch {} };
 
   function close(reason = null) {
     token++; opening = null;
@@ -27,54 +48,94 @@ export function createMic({ nav, AudioCtx, Worklet, now, makeDetector, onEvents,
   async function begin(mine) {
     const s = starting = { stream: null, ctx: null };
     const stale = () => mine !== token;
+    trail = [];
     try {
       if (!nav?.mediaDevices?.getUserMedia || !AudioCtx) throw Object.assign(new Error('no microphone support'), { name: 'NotSupportedError' });
-      session('play-and-record');
-      s.ctx = new AudioCtx({ latencyHint: 'interactive' });
-      Promise.resolve(s.ctx.resume?.()).catch(() => {});
-      s.stream = await nav.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1 } });
-      if (stale()) { drop(s); return; }                                    // stop was called while the question was on screen
-      s.detector = makeDetector(s.ctx.sampleRate);
-      s.source = s.ctx.createMediaStreamSource(s.stream);
-      s.mute = s.ctx.createGain(); s.mute.gain.value = 0; s.mute.connect(s.ctx.destination);
-      const feed = (t, x) => {
-        if (live !== s) return;
-        s.clock.sample(t + x.length / s.ctx.sampleRate);
-        s.start ??= t; s.tap?.(t, x);
-        const lost = t - (s.start + s.fed / s.ctx.sampleRate); if (lost > 0.02) s.start += lost;
-        s.fed += x.length;
-        const ev = s.detector.push(x);
-        if (ev.length) onEvents(ev.map(e => ({ ...e, time: s.clock.toPage(s.start + e.time) })));
-        s.watch?.(x);
-      };
-      s.fed = 0; s.clock = createClock({ read: () => s.ctx?.currentTime ?? 0, now });   // strikes are timed by the sound itself, not by when it was delivered
-      let node = null;
-      if (s.ctx.audioWorklet) {
-        try {
-          await s.ctx.audioWorklet.addModule(new URL('./capture-worklet.js', import.meta.url).href);
-          if (stale()) { drop(s); return; }
-          node = new Worklet(s.ctx, 'remisolo-capture', { numberOfOutputs: 1 });
-        } catch { node = null; }
+      let way = null;
+      for (const w of best ? [best, ...WAYS.filter(x => x !== best)] : WAYS) {
+        const ok = await attempt(s, w, stale);
         if (stale()) { drop(s); return; }
-        if (node) node.port.onmessage = e => feed(e.data.t, e.data.x);
+        if (ok) { way = w; break; }
       }
-      if (!node) {
-        node = s.ctx.createScriptProcessor(1024, 1, 1);
-        node.onaudioprocess = e => feed((e.playbackTime ?? s.ctx.currentTime) - 2 * e.inputBuffer.getChannelData(0).length / s.ctx.sampleRate, Float32Array.from(e.inputBuffer.getChannelData(0)));
-      }
-      s.node = node; s.source.connect(node); node.connect(s.mute);
-      for (const t of s.stream.getTracks()) { t.onended = () => { if (live === s) close('interrupted'); }; t.onmute = () => { if (live === s) close('interrupted'); }; }
-      let ran = s.ctx.state === 'running';
-      s.ctx.onstatechange = () => { if (s.ctx.state === 'running') ran = true; else if (live === s && (ran || s.ctx.state === 'interrupted')) close('interrupted'); };
-      if (s.stream.getTracks().some(t => t.readyState === 'ended')) { drop(s); throw Object.assign(new Error('ended'), { name: 'AbortError' }); }
-      live = s; starting = null; onState(null);
+      if (!way) throw Object.assign(new Error('only silence'), { name: 'Silent' });
+      best = way; go(s);
     } catch (e) {
       if (stale()) { drop(s); return; }
-      starting = null; drop(s); session('playback');
-      onState(e.name === 'NotSupportedError' || e.name === 'NotFoundError' || e.name === 'TypeError' ? 'unsupported' : e.name === 'AbortError' ? 'interrupted' : 'refused');
+      starting = null; drop(s); endMicSession(nav);
+      onState(e.name === 'Silent' ? 'silent' : e.name === 'NotSupportedError' || e.name === 'NotFoundError' || e.name === 'TypeError' ? 'unsupported' : e.name === 'AbortError' ? 'interrupted' : 'refused');
     }
   }
+
+  /** Opens the microphone in one way and waits for sound. False: this way brings only silence or does not exist here. */
+  async function attempt(s, w, stale) {
+    untap(s); micSession(nav, w.session);
+    const note = { way: w.name, samples: 0, peak: 0 }, began = now(); trail.push(note);
+    if (w.ask && s.stream) { release(s); shut(s); }
+    if (w.hush) { const c = getSound?.(); if (c?.state === 'running') { s.hushed = c; try { await c.suspend(); } catch {} if (stale()) return false; } }
+    const make = () => { const c = new AudioCtx({ latencyHint: 'interactive' }); Promise.resolve(c.resume?.()).catch(() => {}); return c; };
+    if (w.renew) shut(s); else s.ctx ??= make();
+    if (!s.stream) {
+      const stream = await nav.mediaDevices.getUserMedia({ audio: w.ask ? true : PLAIN });   // a refusal ends the whole search
+      s.stream = stream;
+      if (stale()) { release(s); return false; }                           // stop was called while the question was on screen
+    }
+    if (s.stream.getTracks().some(t => t.readyState === 'ended')) throw Object.assign(new Error('ended'), { name: 'AbortError' });
+    let ok = false;
+    try {
+      s.ctx ??= make();
+      if (s.ctx.state !== 'running') Promise.resolve(s.ctx.resume?.()).catch(() => {});   // some browsers let it run only once the microphone is open
+      const ctx = s.ctx; s.source = ctx.createMediaStreamSource(s.stream);
+      const sounds = new Promise(done => {
+        s.onSound = (t, x) => { for (const v of x) { const a = Math.abs(v); if (a > 0) { note.samples++; if (a > note.peak) note.peak = a; } } if (note.samples > 200) done(true); };
+        setTimeout(() => done(false), trail.length > 1 ? wait : 1.6 * wait);   // a microphone may need a moment to wake up
+      });
+      const tap = await TAPS[w.tap](ctx, s.source, (t, x) => { if (s.ctx === ctx) s.onSound?.(t, x); }, env);
+      if (stale()) { tap.stop(); return false; }
+      s.tap = tap; ok = await sounds;
+    } catch { ok = false; }
+    if (stale()) return false;
+    const track = s.stream?.getTracks()[0];
+    Object.assign(note, { ok, engine: s.ctx?.state ?? 'none', rate: s.ctx?.sampleRate ?? 0, muted: !!track?.muted, ms: Math.round(now() - began) });
+    if (!ok) unhush(s);
+    return ok;
+  }
+
+  /** From here on every sample goes to the detector. */
+  function go(s) {
+    const rate = s.ctx.sampleRate;
+    s.detector = makeDetector(rate); s.fed = 0; s.start = null;
+    s.clock = createClock({ read: () => s.ctx?.currentTime ?? 0, now });   // strikes are timed by the sound itself, not by when it was delivered
+    let sound = true, still = 0;
+    s.onSound = (t, x) => {
+      if (live !== s) return;
+      if (!sound) for (const v of x) if (v !== 0) { sound = true; break; }
+      s.clock.sample(t + x.length / rate);
+      s.start ??= t; s.listen?.(t, x); s.probe?.push(t, x, now());
+      const lost = t - (s.start + s.fed / rate); if (lost > 0.02) s.start += lost;
+      s.fed += x.length;
+      const ev = s.detector.push(x);
+      if (ev.length) onEvents(ev.map(e => ({ ...e, time: s.clock.toPage(s.start + e.time) })));
+      s.watch?.(x);
+    };
+    s.guard = every(() => { still = sound ? 0 : still + 1; sound = false; if (still >= QUIET_CHECKS && live === s) { best = null; close('silent'); } }, 1000);
+    for (const t of s.stream.getTracks()) { t.onended = () => { if (live === s) close('interrupted'); }; t.onmute = () => { if (live === s) close('interrupted'); }; }
+    let ran = s.ctx.state === 'running';
+    s.ctx.onstatechange = () => { if (s.ctx.state === 'running') ran = true; else if (live === s && (ran || s.ctx.state === 'interrupted')) close('interrupted'); };
+    live = s; starting = null; unhush(s); onState(null);
+  }
   return {
+    /** Starts measuring for "Check my piano". */
+    probe() {
+      const s = live; if (!s) return null;
+      s.probe ??= createProbe(s.ctx.sampleRate); const t = s.stream.getTracks()[0]?.getSettings?.() ?? {};
+      return {
+        mark: () => s.probe?.mark(), describe: () => s.probe?.describe() ?? null,
+        flow: () => s.probe ? { ...s.probe.flow(), trackRate: t.sampleRate ?? null, echo: t.echoCancellation ?? null, gain: t.autoGainControl ?? null, noise: t.noiseSuppression ?? null } : null,
+        stop() { s.probe?.clear(); s.probe = null; }
+      };
+    },
+    /** What the last opening tried, in numbers: [{ way, ok, samples, peak, engine, rate, muted, ms }]. */
+    get trail() { return trail; },
     get on() { return !!live; },
     get opening() { return !!opening; },
     get live() { return live; },
