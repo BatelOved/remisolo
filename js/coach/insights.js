@@ -11,11 +11,11 @@ const list = a => a.length < 2 ? a[0] ?? '' : `${a.slice(0, -1).join(', ')} and 
 export function insightsOf({ skills, now, day, refreshers }) {
   const cat = skills.catalog, strengths = [], working = [];
   const noteMastery = {}, enough = k => (skills.get(k)?.n ?? 0) >= MIN_N;
-  for (const k of skills.pairs()) { const p = pairOf(k); (noteMastery[p.midi] ??= {})[p.clef] = Math.round(100 * skills.mastery('n:' + k, now)) / 100; }
+  for (const k of skills.played()) { const p = pairOf(k); (noteMastery[p.midi] ??= {})[p.clef] = Math.round(100 * skills.mastery('n:' + k, now)) / 100; }
   const good = (rank, text) => strengths.push({ rank, text }), work = (rank, text, action) => working.push({ rank, text, action });
 
   for (const clef of ['treble', 'bass']) {
-    const seen = skills.pairs().filter(k => pairOf(k).clef === clef && enough('n:' + k)).sort((a, b) => pairOf(a).midi - pairOf(b).midi);
+    const seen = skills.played().filter(k => pairOf(k).clef === clef && enough('n:' + k)).sort((a, b) => pairOf(a).midi - pairOf(b).midi);
     const solid = seen.filter(k => skills.steady('n:' + k) && skills.get('n:' + k).acc >= 0.88), weak = seen.filter(k => skills.get('n:' + k).acc < 0.75).sort((a, b) => skills.get('n:' + a).acc - skills.get('n:' + b).acc).slice(0, 3);
     if (solid.length >= 3) good(80 + solid.length, solid.length === seen.length ? `You read every note you have met in the ${clefName(clef)} reliably, from ${say(pairOf(solid[0]).midi)} to ${say(pairOf(solid.at(-1)).midi)}.` : solid.length > 5 ? `${solid.length} of your ${seen.length} notes in the ${clefName(clef)} are reliable now.` : `In the ${clefName(clef)} you read ${list(solid.map(k => say(pairOf(k).midi)))} reliably.`);
     if (weak.length) work(100 - 60 * skills.get('n:' + weak[0]).acc, `${list(weak.map(k => say(pairOf(k).midi)))} in the ${clefName(clef)} ${weak.length > 1 ? 'are' : 'is'} not settled yet. A few short rounds will help.`, { kind: 'notes', label: 'Practise these notes', target: { count: 16, clef, focus: weak.map(pairOf) } });
@@ -60,7 +60,7 @@ export function insightsOf({ skills, now, day, refreshers }) {
     const weak = skills.weakBars(s.songId, s.versionId), v = cat.version(cat.song.get(s.songId), s.versionId);
     if (!weak.length || !v || (skills.songs.get(`${s.songId}/${s.versionId}`).bars.size < 3)) continue;
     const at = weak[0].bar, near = weak.filter(b => Math.abs(b.bar - at) <= 1).map(b => b.bar);
-    work(72, `In ${cat.song.get(s.songId).title}, ${barText(near)} ${near.length > 1 ? 'need' : 'needs'} the most care.`, songAction(v, v.hands.length > 1 ? 'RL' : v.hands[0], 'Loop it', { loop: { from: Math.min(...near), to: Math.max(...near) }, tempoPct: 60 }));
+    work(72, `In ${cat.song.get(s.songId).title}, ${barText(near, v)} ${near.length > 1 ? 'need' : 'needs'} the most care.`, songAction(v, v.hands.length > 1 ? 'RL' : v.hands[0], 'Loop it', { loop: { from: Math.min(...near), to: Math.max(...near) }, tempoPct: 60 }));
     break;
   }
   const up = then(skills).find(x => x.change >= 10);
@@ -80,7 +80,9 @@ export function then(skills) {
     if (!skills.catalog.song.has(s.songId)) continue;
     const by = {};
     for (const x of s.scores) (by[x.hands] ??= []).push(x);
-    for (const l of Object.values(by)) {
+    const both = skills.catalog.version(skills.catalog.song.get(s.songId), s.versionId)?.hands.length > 1;
+    for (const [hands, l] of Object.entries(by)) {
+      if (both && hands === 'L') continue;                                                  // an accompaniment alone is no fair comparison
       const a = l[0], b = l.at(-1);
       if (l.length > 1 && diffDays(a.date, b.date) >= 3 && b.score >= a.score) out.push({ songId: s.songId, versionId: s.versionId, hands: handsList(a.hands), title: skills.catalog.song.get(s.songId).title, then: a, now: b, change: b.score - a.score });
     }

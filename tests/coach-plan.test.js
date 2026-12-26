@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { TEST_ITEMS } from '../js/coach/notes.js';
 import { createCoach, memoryStore } from '../js/coach/index.js';
 import { clockAt, newCoach, practise, learner, perform, music, DAY, MIN } from './coach-sim.js';
+import { barText } from '../js/coach/plan.js';
 import { seeded } from '../js/coach/time.js';
 
 const START = '2026-03-02T18:00:00Z';                                                       // a Monday
@@ -115,6 +116,15 @@ test('reading test: all right, all wrong, too short, repeated, recorded once', a
   const low = run(false); assert.ok(low.level <= 5 && low.change === null); clock.add(DAY);
   const high = run(true); assert.ok(high.level >= 90 && high.change > 80, JSON.stringify(high));
   c.record({ type: 'reading-test', level: high.level }); assert.equal(c.progress().reading.length, 2);
+});
+
+test('bars are named as printed, also with an upbeat', () => {
+  assert.equal(barText([1], { pickup: 0 }), 'bar 2'); assert.equal(barText([2, 1], { pickup: 1 }), 'bars 1 and 2'); assert.equal(barText([0], { pickup: 1 }), 'the upbeat'); assert.equal(barText([0, 1], { pickup: 1 }), 'the upbeat and bar 1');
+});
+test('playing only one hand of a two-hand song counts as a whole play of that hand', async () => {
+  const m = { ...music, songs: [...music.songs, { ...music.songs[0], id: 'turns', title: 'Turns', versions: { easy: { R: 'C4w | Rw | Rw | Rw', L: 'Rw | C3w | D3w | C3w' } } }] };
+  const c = await newCoach(clockAt(START), undefined, m); c.record({ type: 'song', songId: 'turns', versionId: 'easy', hands: ['R'], result: perform(m, 'turns', 'easy', { hands: 'R', chance: () => 1, rnd: () => 0.5 }) });
+  assert.equal(c.progress().scores.turns.length, 1);
 });
 
 // ---- sixty days with pretend learners ----

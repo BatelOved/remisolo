@@ -24,5 +24,5 @@ for (const [name, conf] of [['average', {}], ['slow', { base: 0.5, gain: 0.04, b
     }
     const t = c.today(); assert.ok(t.planDone && t.done && t.plan.length === 4, `day ${d}`);
   }
-  const p = c.progress(); assert.ok(p.totals.lessonsDone >= Math.min(15, music.lessons.length), String(p.totals.lessonsDone)); assert.ok(seen.size >= 8, String(seen.size));
+  const p = c.progress(); assert.ok(p.totals.lessonsDone >= Math.min(15, music.lessons.length), String(p.totals.lessonsDone)); assert.ok(seen.size >= (conf.base ? 6 : 8), String(seen.size));
 });

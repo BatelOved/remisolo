@@ -162,7 +162,7 @@ export async function createCoach({ music = {}, now = () => new Date(), store })
     const digest = digestOf(v, { ...res, handsTogether: out.hands === 'RL' }, r.source ?? res.source);
     const covered = new Set((res.perBar ?? []).map(b => b.bar)).size;
     Object.assign(out, { score: res.score ?? undefined, pitch: res.pitch ?? undefined, timing: res.timing ?? undefined, heard: res.heard ?? undefined, stars: res.stars ?? undefined, digest,
-      partial: r.partial === true || !!r.loop || !!(v && covered && covered < v.bars * 0.75) });
+      partial: r.partial === true || !!r.loop || !!(v && covered && covered < v.played[out.hands] * 0.75) });
     return out;
   }
   function record(r) {

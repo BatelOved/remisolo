@@ -48,9 +48,10 @@ export function createCatalog(music = {}) {
       const both = new Set();
       for (const n of p.notes) if (n.hand === 'L' && p.notes.some(m => m.hand === 'R' && m.bar === n.bar)) both.add(n.bar);
       const pairs = hand => [...new Set(p.notes.filter(n => !hand || n.hand === hand).map(n => rows.get(n.id).pair))];
+      const barsOf = hands => new Set(p.notes.filter(n => hands.includes(n.hand)).map(n => n.bar)).size;
       const order = s.versionOrder ?? Object.keys(s.versions);
       v = {
-        songId: s.id, versionId, hands: p.hands, bars: p.bars, rows, both, pairs: { RL: pairs(), R: pairs('R'), L: pairs('L') },
+        songId: s.id, versionId, hands: p.hands, bars: p.bars, pickup: p.pickup, played: { RL: barsOf('RL'), R: barsOf('R'), L: barsOf('L') }, rows, both, pairs: { RL: pairs(), R: pairs('R'), L: pairs('L') },
         chords: [...rows.values()].some(r => r.chord), level: (s.level ?? 1) + Math.max(0, order.indexOf(versionId)), length: p.length, tempo: p.tempo
       };
     } catch { /* an unreadable song is left out of the plan */ }

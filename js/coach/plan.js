@@ -4,7 +4,13 @@ import { pairOf, say, clefName, handsList } from './catalog.js';
 
 const times = n => n === 1 ? 'once' : n === 2 ? 'twice' : `${n} times`;
 const TEST_EVERY = 14;
-export const barText = bars => { const b = [...bars].sort((x, y) => x - y).map(x => x + 1); return b.length === 1 ? `bar ${b[0]}` : `bars ${b.slice(0, -1).join(', ')} and ${b.at(-1)}`; };
+/** Bars count from 0 in the data. With an upbeat, bar 0 is the upbeat and the next one is bar 1, as printed music does. */
+export function barText(bars, v) {
+  const up = v?.pickup > 0, list = [...bars].sort((x, y) => x - y), upbeat = up && list[0] === 0, b = list.slice(upbeat ? 1 : 0).map(x => up ? x : x + 1);
+  const rest = !b.length ? '' : b.length === 1 ? `bar ${b[0]}` : `bars ${b.slice(0, -1).join(', ')} and ${b.at(-1)}`;
+  return upbeat ? rest ? `the upbeat and ${rest}` : 'the upbeat' : rest;
+}
+const capital = t => t[0].toUpperCase() + t.slice(1);
 
 /** c: { skills, now, day, favourites, todays: [events], lastPractised: day|null } */
 export function planner(c) {
@@ -63,32 +69,33 @@ export function planner(c) {
     if (weak.length && weak.length <= Math.max(2, v.bars / 2)) {
       const at = weak[0].bar, near = weak.filter(b => Math.abs(b.bar - at) <= 1).map(b => b.bar);
       target.loop = { from: Math.min(...near), to: Math.max(...near) };
-      reason ??= `${barText(near).replace('b', 'B')} ${near.length > 1 ? 'are' : 'is'} the tricky part. Loop ${near.length > 1 ? 'them' : 'it'} slowly, then play the whole song.`;
+      reason ??= `${capital(barText(near, v))} ${near.length > 1 ? 'are' : 'is'} the tricky part. Loop ${near.length > 1 ? 'them' : 'it'} slowly, then play the whole song.`;
     }
     const other = target.hands.length === 1 && v.hands.length > 1;
     reason ??= other ? `Start with the ${target.hands[0] === 'R' ? 'right' : 'left'} hand alone. The other one can wait.` : target.tempoPct < 100 ? `A slower tempo (${target.tempoPct}%) makes it settle.` : 'Nearly there. Try it at full tempo.';
     return { kind: 'song', slot, title: s.title, reason, minutes, target };
   }
-  const daysOn = st => [...st.days].filter(d => diffDays(d, day) <= 10).length;                 // after six days on one song, something else
+  const daysOn = st => [...st.days].filter(d => diffDays(d, day) <= 14).length;                 // after four days on one song, something else
   const versionsAll = () => cat.songs.flatMap(s => cat.versionsOf(s));
-  const mastered = v => skills.known(v.songId, v.versionId) && !skills.weakBars(v.songId, v.versionId).length;
+  const mastered = v => skills.known(v.songId, v.versionId) && (skills.bestScore(v.songId, v.versionId) >= 90 || skills.weakBars(v.songId, v.versionId).length <= Math.max(1, v.bars * 0.15));
+  const taught = new Set(cat.lessons.filter(l => skills.lessonDone(l.id)).flatMap(l => (l.steps ?? []).filter(x => x.type === 'song').map(x => `${x.songId}/${x.versionId}`)));
   function current(skip) {
     return versionsAll().map(v => ({ v, st: songState(v) }))
-      .filter(({ v, st }) => st && !skip.includes(v.songId) && !mastered(v) && diffDays(st.lastDay, day) <= 14 && daysOn(st) < 6)
+      .filter(({ v, st }) => st && !skip.includes(v.songId) && !mastered(v) && diffDays(st.lastDay, day) <= 14 && daysOn(st) < 4)
       .sort((a, b) => b.st.last - a.st.last)[0]?.v ?? null;
   }
   function fresh(skip, extraKnown = []) {
-    const known = new Set([...skills.pairs(), ...extraKnown]), weak = new Set(slipped().map(x => x.k));
+    const known = new Set([...skills.pairs(), ...skills.played().filter(k => !skills.weak(n(k))), ...extraKnown]), aim = skills.songLevel(), weak = new Set(slipped().map(x => x.k));
     const playsBoth = (skills.get('sk:L')?.n ?? 0) > 0;
     const rows = [];
     for (const s of cat.songs) {
       if (skip.includes(s.id)) continue;
       cat.versionsOf(s).forEach((v, i, list) => {
-        if (mastered(v) || list.slice(i + 1).some(mastered) || (i && !mastered(list[i - 1]) && v.level > level)) return;
+        if (mastered(v) || list.slice(i + 1).some(mastered) || (i && !mastered(list[i - 1]) && v.level > aim)) return;
         const st = songState(v), hands = v.hands.length > 1 && !playsBoth && level < 2 ? 'R' : 'RL', need = v.pairs[hands].length ? v.pairs[hands] : v.pairs.RL;
         const unknown = need.filter(k => !known.has(k)).length;
-        rows.push({ v, unknown, cost: unknown * 3 + Math.max(0, v.level - level) * 4 + Math.max(0, level - v.level) * 1.5 + (hands === 'R' && v.hands.length > 1 ? 2 : 0)
-          + (st ? 3 + Math.min(6, daysOn(st)) : 0) - (c.favourites.includes(s.id) ? 2 : 0) - Math.min(2, need.filter(k => weak.has(k)).length) + rnd() * 0.8 });
+        rows.push({ v, unknown, cost: unknown * 3 + Math.max(0, v.level - aim) * 4 + Math.max(0, aim - v.level) * 1.5 + (hands === 'R' && v.hands.length > 1 ? 2 : 0)
+          + (st ? 3 + Math.min(9, st.days.size * 1.5) : 0) - (c.favourites.includes(s.id) ? 2 : 0) - (taught.has(`${s.id}/${v.versionId}`) ? 2 : 0) - Math.min(2, need.filter(k => weak.has(k)).length) + rnd() * 0.8 });
       });
     }
     return rows.sort((a, b) => a.cost - b.cost)[0] ?? null;
@@ -107,10 +114,10 @@ export function planner(c) {
   function refreshers(skip = []) {
     const seen = new Set();
     return versionsAll().reverse().filter(v => skills.known(v.songId, v.versionId) && !skip.includes(v.songId) && !seen.has(v.songId) && seen.add(v.songId))
-      .map(v => ({ v, over: skills.overdue('song:' + v.songId, now), h: skills.get('song:' + v.songId)?.h ?? 1, last: songState(v).lastDay })).sort((a, b) => b.over / b.h - a.over / a.h);
+      .map(v => ({ v, over: skills.overdue('song:' + v.songId, now), h: skills.get('song:' + v.songId)?.h ?? 1, last: songState(v).lastDay })).sort((a, b) => b.over / Math.max(2, b.h) - a.over / Math.max(2, a.h));
   }
   function refresher(skip, minutes, any = false) {
-    const r = refreshers(skip).find(x => any || x.over >= 0 && diffDays(x.last, day) > 0);
+    const r = refreshers(skip).find(x => any || x.over >= 0 && diffDays(x.last, day) >= 2);
     if (!r) return null;
     const item = songItem(r.v, `You last played it ${when(r.last)}. A quick visit keeps it in your fingers.`, minutes, 'favourite', false);
     item.target.tempoPct = diffDays(r.last, day) >= 14 ? 80 : 100; item.target.hands = r.v.hands;

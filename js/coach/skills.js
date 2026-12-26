@@ -63,8 +63,8 @@ export class Skills {
     if (!e.digest || e.mode === 'practice') return;
     for (const g in group) for (const [k, [a, b]] of Object.entries(e.digest[g])) {
       if (k === 'early' || k === 'late') { const c = this.map.get(k) ?? { n: 0 }; c.n = c.n * 0.8 + a; this.map.set(k, c); continue; }
+      // A note that only turned up in a song is remembered, but joins the reading rounds when its turn comes.
       this.update(`${g}:${k}`, a, b, t, e.day, { weight: 0.4, gentle: g === 'n' });
-      if (g === 'n') this.meet(k, e.day);
     }
   }
 
@@ -100,6 +100,8 @@ export class Skills {
   steady(key) { const s = this.map.get(key); return !!s && s.n >= 5 && s.acc >= 0.8 && s.days >= 2; }
   weak(key) { const s = this.map.get(key); return !!s && s.n >= 3 && s.acc < 0.75; }
   pairs() { return [...this.met.keys()]; }
+  /** Every note with any practice behind it, taught or picked up in songs. */
+  played() { return [...new Set([...this.met.keys(), ...[...this.map.keys()].filter(k => k.startsWith('n:')).map(k => k.slice(2))])]; }
   shaky() { return this.pairs().filter(k => !this.steady('n:' + k)); }
   lessonDone(id) { return !!this.lessons.get(id)?.done; }
   openLesson() { return this.catalog.lessons.find(l => !this.lessonDone(l.id)) ?? null; }
@@ -116,6 +118,11 @@ export class Skills {
     return Math.max(s.hands[all]?.bestFull ?? 0, all !== 'RL' ? s.hands.RL?.bestFull ?? 0 : 0);
   }
   known(songId, versionId) { return this.bestScore(songId, versionId) >= 80; }
+  /** How hard a new song may be: one step above what already goes well, never above the path. */
+  songLevel() {
+    const own = [...this.songs.values()].filter(s => this.known(s.songId, s.versionId)).map(s => this.catalog.version(this.catalog.song.get(s.songId), s.versionId)?.level ?? 1);
+    return Math.min(this.level(), 1 + Math.max(0, ...own));
+  }
   level() {
     const total = this.catalog.lessons.length, done = [...this.lessons.values()].filter(l => l.done).length;
     let level = 1 + (total ? Math.floor(5 * done / total) : 0);
