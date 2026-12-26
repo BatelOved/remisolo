@@ -97,7 +97,7 @@ function checkText(t) {
   for (const m of t.matchAll(/\{([^}]*)\}/g)) if (!/^[A-G][#b]?\d?$/.test(m[1])) errors.push(`bad placeholder {${m[1]}}`);
   if (/[{}]/.test(t.replace(/\{[^}]*\}/g, ''))) errors.push(`stray brace in "${t}"`);
   const bare = t.replace(/\{[^}]*\}/g, '');
-  if (/\b(Do|Re|Mi|Fa|Sol|Si)\b/.test(bare) || /\b[B-H]\b(?! major| minor)/.test(bare)) errors.push(`note name should be a placeholder: "${t}"`);
+  if (/(?<!\p{L})(Do|Re|Mi|Fa|Sol|Si|[B-H])(?!\p{L})/u.test(bare)) errors.push(`note name should be a placeholder: "${t}"`);
   if (/\u2014|--/.test(t)) errors.push(`dash in "${t}"`);
   return errors;
 }
@@ -189,7 +189,7 @@ export async function check({ only } = {}) {
   const l = checkLessons({ lessons, units, songs });
   errors.push(...l.errors); report.push(`\nLESSONS (${lessons.length} in ${units.length} units)`, ...l.lines);
   errors.push(...checkEar(earExercises)); report.push(`\nEAR EXERCISES (${earExercises.length})`);
-  for (const t of [...songs, ...warmups].flatMap(s => [s.blurb, s.why, ...Object.values(s.versions).map(v => v.about)]).filter(Boolean)) if (/\u2014/.test(t)) errors.push(`dash in "${t}"`);
+  for (const t of [...songs, ...warmups].flatMap(s => [s.blurb, s.why, ...Object.values(s.versions).map(v => v.about)]).filter(Boolean)) checkText(t).forEach(e => errors.push(e));
   return { errors, report };
 }
 

@@ -257,7 +257,7 @@ export const warmups = [
 },
 {
  "id": "wu-c-scale",
- "title": "C major scale",
+ "title": "{C} major scale",
  "composer": "Exercise",
  "origin": "Remisolo",
  "level": 3,
@@ -296,7 +296,7 @@ export const warmups = [
 },
 {
  "id": "wu-contrary-scale",
- "title": "C major, moving apart",
+ "title": "{C} major, moving apart",
  "composer": "Exercise",
  "origin": "Remisolo",
  "level": 3,
@@ -325,12 +325,12 @@ export const warmups = [
 },
 {
  "id": "wu-g-scale",
- "title": "G major scale",
+ "title": "{G} major scale",
  "composer": "Exercise",
  "origin": "Remisolo",
  "level": 4,
- "why": "The same fingers as C major with one new black key, F sharp.",
- "blurb": "The same fingers as C major with one new black key, F sharp.",
+ "why": "The same fingers as {C} major with one new black key, {F#}.",
+ "blurb": "The same fingers as {C} major with one new black key, {F#}.",
  "key": "G",
  "time": [
   4,
@@ -364,7 +364,7 @@ export const warmups = [
 },
 {
  "id": "wu-f-scale",
- "title": "F major scale",
+ "title": "{F} major scale",
  "composer": "Exercise",
  "origin": "Remisolo",
  "level": 4,
@@ -403,12 +403,12 @@ export const warmups = [
 },
 {
  "id": "wu-a-minor-scale",
- "title": "A minor scale",
+ "title": "{A} minor scale",
  "composer": "Exercise",
  "origin": "Remisolo",
  "level": 4,
- "why": "All white keys, like C major, but starting on A gives it a darker colour.",
- "blurb": "All white keys, like C major, but starting on A gives it a darker colour.",
+ "why": "All white keys, like {C} major, but starting on {A} gives it a darker colour.",
+ "blurb": "All white keys, like {C} major, but starting on {A} gives it a darker colour.",
  "key": "Am",
  "time": [
   4,

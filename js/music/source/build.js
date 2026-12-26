@@ -178,7 +178,7 @@ export function chooseFingers(events, handName) {
     const fs = []; p.idx.forEach((orig, i) => { fs[orig] = node.fs[i]; });
     result.set(p.e.id, fs); node = node.back;
   }
-  return result;
+  return new Map([...result].reverse());
 }
 
 /** Writes fingers into the text. all: on every note; otherwise at starts, after rests and where the hand moves. */

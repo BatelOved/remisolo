@@ -14,6 +14,8 @@ const odeChords = 'C | G | C | C G | C | G | C | G C | G | G C | G C | D7 G | C 
 const twA = 'C4q C4q G4q G4q | A4q A4q G4h | F4q F4q E4q E4q | D4q D4q C4h';
 const twB = 'G4q G4q F4q F4q | E4q E4q D4h';
 const tw = seq(twA, twB, twB, twA);
+// The hand moves down one key for the third bar.
+const twEasy = tw.replaceAll('F4q F4q E4q E4q | D4q D4q C4h', 'F4q^4 F4q^4 E4q^3 E4q^3 | D4q^2 D4q^2 C4h^1');
 const twCh = 'C | F C | F C | G C | C F | C G | C F | C G | C | F C | F C | G C';
 
 // ---- Jingle Bells --------------------------------------------------------------------------
@@ -34,11 +36,11 @@ const saintsCh = 'N | C | C | C | C | C | C | G | G7 | C | C7 | F | F | C | C G 
 
 // ---- Mary ----------------------------------------------------------------------------------
 const mary = 'E4q D4q C4q D4q | E4q E4q E4h | D4q D4q D4h | E4q G4q G4h | E4q D4q C4q D4q | E4q E4q E4q E4q | D4q D4q E4q D4q | C4w';
-const row = 'C4q. C4q. | C4q D4e E4q. | E4q D4e E4q F4e | G4h. | C5e C5e C5e G4e G4e G4e | E4e E4e E4e C4e C4e C4e | G4q F4e E4q D4e | C4h.';
+const row = 'C4q. C4q. | C4q D4e E4q. | E4q D4e E4q F4e | G4h.^5 | C5e C5e C5e G4e G4e G4e | E4e E4e E4e C4e C4e C4e | G4q F4e E4q D4e | C4h.';
 const rhody = 'E4h E4q D4q | C4h C4h | D4h D4h | F4q E4q D4q C4q | G4h G4q F4q | E4h E4h | D4q C4q D4q E4q | C4w';
 const lightlyA = 'G4q E4q E4h | F4q D4q D4h', lightly = seq(lightlyA, 'C4q D4q E4q F4q | G4q G4q G4h', lightlyA, 'C4q E4q G4q G4q | C4w',
   'D4q D4q D4q D4q | D4q E4q F4h | E4q E4q E4q E4q | E4q F4q G4h', lightlyA, 'C4q E4q G4q G4q | C4w');
-const london = 'G4q. A4e G4q F4q | E4q F4q G4h | D4q E4q F4h | E4q F4q G4h | G4q. A4e G4q F4q | E4q F4q G4h | D4h G4h | E4q C4h.';
+const london = 'G4q.^4 A4e G4q F4q | E4q^2 F4q G4h | D4q E4q F4h | E4q F4q G4h | G4q. A4e G4q F4q | E4q^2 F4q G4h | D4h G4h | E4q C4h.';
 const buns = 'E4q D4q C4h | E4q D4q C4h | C4e C4e C4e C4e D4e D4e D4e D4e | E4q D4q C4h';
 const frere = 'C4q D4q E4q C4q | C4q D4q E4q C4q | E4q F4q G4h | E4q F4q G4h | G4e A4e G4e F4e E4q C4q | G4e A4e G4e F4e E4q C4q';
 const skipA = 'E4h C4h | E4q E4e E4e G4h | D4h Rh | D4q D4e D4e F4h | E4h C4h | E4q E4e E4e G4h | D4q E4e F4e E4q D4q | C4h C4h';
@@ -123,8 +125,8 @@ export default [
     blurb: 'The tune is the French song Ah! vous dirai-je, maman; Mozart wrote twelve piano variations on it.',
     versionOrder: ['easy', 'medium', 'full'],
     versions: {
-      easy: { R: tw, ...W('Right hand only') },
-      medium: { R: tw, L: 'C3h C3h | F3h E3h | D3h C3h | G3h C3h | E3h D3h | C3h G3h | E3h D3h | C3h G3h | C3h C3h | F3h E3h | D3h C3h | G3h C3h', level: 2, chords: 'C | F C | G C | G C | C G | C G | C G | C G | C | F C | G C | G C', ...W('A second tune in the left hand') },
+      easy: { R: twEasy, ...W('Right hand only') },
+      medium: { R: twEasy, L: 'C3h C3h | F3h E3h | D3h C3h | G3h C3h | E3h D3h | C3h G3h | E3h D3h | C3h G3h | C3h C3h | F3h E3h | D3h C3h | G3h C3h', level: 2, chords: 'C | F C | G C | G C | C G | C G | C G | C G | C | F C | G C | G C', ...W('A second tune in the left hand') },
       full: { R: octave(harmonise(tw, twCh, { floor: 60 }), 1), L: hand('alberti', twCh), tempo: 100, level: 4, ...W('Two-note chords over a classical left-hand pattern') }
     },
     chords: twCh
@@ -200,7 +202,7 @@ export default [
     blurb: 'Stephen Foster was in his early twenties when this song spread across America with the gold rush.',
     versionOrder: ['easy', 'medium'],
     versions: {
-      easy: { pickup: 1, R: susanna, L: hand('bass', susCh.replaceAll('D7', 'D'), 4, 1), ...W('Sol position with single bass notes') },
+      easy: { pickup: 1, R: susanna, L: hand('bass', susCh.replaceAll('D7', 'D'), 4, 1), ...W('{G} position with single bass notes') },
       medium: { pickup: 1, R: susanna, L: hand('march', susCh, 4, 1), level: 4, tempo: 132, ...W('With a bouncing left hand') }
     },
     chords: susCh

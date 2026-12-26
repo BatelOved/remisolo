@@ -80,7 +80,7 @@ export default [
     blurb: 'A farewell song known across Canada and the American West since the 1800s.',
     versionOrder: ['easy', 'medium'],
     versions: {
-      easy: { pickup: 2, R: `C4q F4q | ${river} | F4w`, L: hand('bass', `N | ${riverCh}`, 4, 2), chords: `N | ${riverCh}`, ...W('Fa position with single bass notes') },
+      easy: { pickup: 2, R: `C4q F4q | ${river} | F4w`, L: hand('bass', `N | ${riverCh}`, 4, 2), chords: `N | ${riverCh}`, ...W('{F} position with single bass notes') },
       medium: { pickup: 2, R: `C4q F4q | ${river} | F4h C4q F4q | ${river} | F4w`, L: hand('rocking', `N | ${riverCh}`, 4, 2) + ' | ' + hand('broken', riverCh.replace(/F$/, 'F')), level: 4, ...W('Two verses, the second with broken chords') }
     }, chords: `N | ${riverCh} | ${riverCh}`
   },
@@ -89,7 +89,7 @@ export default [
     blurb: 'The German original, O Tannenbaum, praises a fir tree for staying green through the winter.',
     versionOrder: ['easy', 'medium'],
     versions: {
-      easy: { pickup: 1, R: tree, L: hand('bass', treeCh.replace(/F F C(?=[ |])/g, 'F').replace(/Gm C7 C7/g, 'C7').replace(/C F F/g, 'F'), 3, 1), chords: treeCh.replace(/F F C(?=[ |])/g, 'F').replace(/Gm C7 C7/g, 'C7').replace(/C F F/g, 'F'), ...W('Fa position with one bass note in each bar') },
+      easy: { pickup: 1, R: tree, L: hand('high', treeCh.replace(/F F C(?=[ |])/g, 'F').replace(/Gm C7 C7/g, 'C7').replace(/C F F/g, 'F'), 3, 1), chords: treeCh.replace(/F F C(?=[ |])/g, 'F').replace(/Gm C7 C7/g, 'C7').replace(/C F F/g, 'F'), ...W('{F} position with one bass note in each bar') },
       medium: { pickup: 1, R: harmonise(tree, treeCh, { time: [3, 4], pickup: 1, floor: 60, flats: true }), L: hand('waltz', treeCh, 3, 1), level: 4, ...W('With two-note chords') }
     }, chords: treeCh
   },
@@ -103,7 +103,7 @@ export default [
         R: 'Rq | C4h E4e C4e | E4h D4q | C4h Rq | Rh. | C4h E4e C4e | E4h D4q | G4h.~ | G4h E4e G4e | G4h E4e C4e | E4h D4q | C4h Rq | Rh. | C4h E4e C4e | E4h D4q | C4h.~ | C4h Rq',
         L: 'G3q | Rh. | Rh. | Rh A3q | G3h G3q | Rh. | Rh. | Rh. | Rh. | Rh. | Rh. | Rh A3q | G3h G3q | Rh. | Rh. | Rh. | Rh.', ...W('One melody shared between two hands')
       },
-      medium: { pickup: 1, key: 'G', R: graceG, L: hand('fifth', graceGCh.replaceAll('G G D', 'G').replace('D7', 'D'), 3, 1), chords: graceGCh.replaceAll('G G D', 'G'), level: 3, ...W('In Sol, over open fifths') },
+      medium: { pickup: 1, key: 'G', R: graceG, L: hand('fifth', graceGCh.replaceAll('G G D', 'G').replace('D7', 'D'), 3, 1), chords: graceGCh.replaceAll('G G D', 'G'), level: 3, ...W('In {G}, over open fifths') },
       full: { pickup: 1, key: 'G', R: harmonise(graceG, graceGCh, { time: [3, 4], pickup: 1, floor: 62, minDur: 2 }), L: hand('waltz', graceGCh, 3, 1), chords: graceGCh, level: 4, tempo: 84, ...W('With chords in both hands') }
     }, chords: graceCh
   },
@@ -152,7 +152,7 @@ export default [
   },
   {
     id: 'joy-to-the-world', title: 'Joy to the World', composer: 'Lowell Mason, after Handel', origin: 'United States, 1839', level: 3, key: 'C', time: [4, 4], tempo: 112, tags: ['winter', 'hymn'],
-    blurb: 'It opens with nothing more than a scale of Do, walking all the way down.',
+    blurb: 'It opens with nothing more than a scale of {C}, walking all the way down.',
     versionOrder: ['easy', 'medium'],
     versions: {
       easy: { R: joy, L: hand('high', joyCh), ...W('A falling scale over long bass notes') },

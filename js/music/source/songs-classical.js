@@ -30,7 +30,7 @@ const einC = 'G4e G4e F#4s E4s F#4e G4e G4e A4s G4s A4e | B4e B4e C5s B4s C5e D5
 const einD = 'D5h E5h | C5q C5q B4q B4q | A4q A4q G4e F#4e E4e F#4e | G4e Re A4e Re B4e Re Rq | D5h E5h | D5e C5e C5e C5e C5e B4e B4e B4e | B4e A4e A4e A4e G4e F#4e E4e F#4e | G4h. Rq';
 
 // ---- Mountain King -------------------------------------------------------------------------
-const mkA1 = 'A3e B3e C4e D4e E4e C4e E4q | D#4e B3e D#4q D4e Bb3e D4q | A3e B3e C4e D4e E4e C4e E4e A4e', mkA = `${mkA1} | G4e E4e C4e E4e G4h`;
+const mkA1 = 'A3e^1 B3e^2 C4e^3 D4e^4 E4e^5 C4e^3 E4q^5 | D#4e^4 B3e^2 D#4q^4 D4e^4 Bb3e^2 D4q^4 | A3e^1 B3e^2 C4e^1 D4e^2 E4e^3 C4e^1 E4e^2 A4e^5', mkA = `${mkA1} | G4e^4 E4e^2 C4e^1 E4e^2 G4h^4`;
 const mkB1 = 'E4e F#4e G#4e A4e B4e G#4e B4q', mkB = `${mkB1} | C5e G#4e C5q B4e G#4e B4q | ${mkB1} | C5e G#4e C5q B4h`;
 const mkEnd = `${mkA1} | E4e C4e E4e C4e A3h`;
 const mkChA = 'Am | B7 Bb | Am | C', mkChB = 'E | Am E | E | Am E';
@@ -119,9 +119,10 @@ const turkFirst = 'Am | Am | Am | Am | Em | Em | Em B7 | Em';
 const turkCh = `N | ${turkFirst} | ${turkFirst} | C | G | C | G | Am | E | Am | E | Am | Am | Am | F7 | Am Bdim | Am Bdim | Am E | Am`;
 
 // ---- Fur Elise -----------------------------------------------------------------------------
-const el1 = 'E5s D#5s E5s B4s D5s C5s', el2 = 'A4e Rs C4s E4s A4s', el3 = 'B4e Rs E4s G#4s B4s', el4 = 'C5e Rs E4s E5s D#5s', el7 = 'B4e Rs E4s C5s B4s';
+const el1 = 'E5s^5 D#5s^4 E5s^5 B4s^2 D5s^4 C5s^3', el2 = 'A4e^1 Rs C4s^1 E4s^2 A4s^4', el3 = 'B4e^5 Rs E4s^1 G#4s^2 B4s^4', el4 = 'C5e^5 Rs E4s^1 E5s^5 D#5s^4', el7 = 'B4e^5 Rs E4s^1 C5s^4 B4s^3';
+const elUp = 'E5s^5 D#5s^4', elBack = `A4e^2 Re ${elUp}`, elOn = 'A4e^2 Rs B4s^1 C5s^2 D5s^3', elEnd = 'A4q^2 Re';
 const elA = end => seq(el1, el2, el3, el4, el1, el2, el7, end);
-const elB = 'E5e. G4s F5s E5s | D5e. F4s E5s D5s | C5e. E4s D5s C5s | B4e Rs E4s E5s Rs | Rs E5s E6s Rs Rs D#5s | E5s D#5s E5s D#5s E5s D#5s';
+const elB = 'E5e.^4 G4s^1 F5s^5 E5s^4 | D5e.^3 F4s^1 E5s^4 D5s^3 | C5e.^2 E4s^1 D5s^3 C5s^2 | B4e^1 Rs E4s^1 E5s^5 Rs | Rs E5s^1 E6s^5 Rs Rs D#5s^4 | E5s^5 D#5s^4 E5s^5 D#5s^4 E5s^5 D#5s^4';
 const elAm = 'A2s^5 E3s^2 A3s^1 Rs Re', elE = 'E2s^5 E3s^2 G#3s^1 Rs Re', elAL = `Rq. | ${elAm} | ${elE} | ${elAm} | Rq. | ${elAm} | ${elE} | ${elAm}`;
 const elBL = `C3s^5 G3s^2 C4s^1 Rs Re | G2s^5 G3s^2 B3s^1 Rs Re | ${elAm} | E2s^5 E3s^1 Re Re | Rq. | Rq.`;
 const elACh = 'N | Am | E | Am | N | Am | E | Am', elBCh = 'C | G | Am | E | E | E';
@@ -134,7 +135,7 @@ export default [
     blurb: 'Dvo\u0159\u00e1k wrote this symphony in New York and gave the melody to the cor anglais, a low cousin of the oboe.',
     versionOrder: ['easy', 'medium', 'full'],
     versions: {
-      easy: { R: largo, L: hand('bass', largoCh.replace(/Em Am/g, 'Em').replace(/F G/g, 'F')).replaceAll('G2w', 'G3w').replaceAll('E2w', 'E3w').replaceAll('F2w', 'F3w'), ...W('One long bass note in each bar') },
+      easy: { R: largo, L: hand('bass', largoCh.replace(/Em Am/g, 'Em').replace(/F G/g, 'F')).replaceAll('G2w', 'G3w').replaceAll('E2w', 'E3w').replaceAll('F2w', 'F3w').replaceAll('A2w', 'A3w'), ...W('One long bass note in each bar') },
       medium: { R: largo, L: hand('block', largoCh), level: 3, ...W('With warm held chords') },
       full: { R: harmonise(largo, largoCh, { floor: 60, minDur: 1.5 }), L: hand('rocking', largoCh), level: 4, ...W('Two-note chords over a slow, walking bass') }
     }, chords: largoCh
@@ -177,7 +178,7 @@ export default [
       easy: { R: seq(mkA, mkB, mkEnd), L: seq('A2w | B2h Bb2h | A2w | C3w', 'E2w | A2h E2h | E2w | A2h E2h', 'A2w | B2h Bb2h | A2w | A2w'), chords: `${mkChA} | ${mkChB} | Am | B7 Bb | Am | Am`, ...W('The creeping tune over single bass notes') },
       full: {
         R: seq(rep('Rq [C4 E4]q Rq [C4 E4]q | Rq [D#4 F#4]q Rq [D4 F4]q | Rq [C4 E4]q Rq [C4 E4]q | Rq [C4 E4]q Rq [C4 E4]q', 1), octave(seq(mkB, mkA, mkB, mkEnd), 1), '[C5 E5 A5]q Rq Rh | [C5 E5 A5]q Rq Rh'),
-        L: seq(octave(mkA, -1), hand('march', `${mkChB} | ${mkChA} | ${mkChB} | Am | B7 Bb | Am | Am`), 'A2q Rq Rh | A2q Rq Rh'), level: 5, tempo: 132, ...W('The left hand creeps in first, then the right hand runs away with it')
+        L: seq(octave(mkA, -1).replace(/\^\d/g, ''), hand('march', `${mkChB} | ${mkChA} | ${mkChB} | Am | B7 Bb | Am | Am`), 'A2q Rq Rh | A2q Rq Rh'), level: 5, tempo: 132, ...W('The left hand creeps in first, then the right hand runs away with it')
       }
     }, chords: `${mkChA} | ${mkChB} | ${mkChA} | ${mkChB} | Am | B7 Bb | Am | Am | Am | Am`
   },
@@ -208,7 +209,7 @@ export default [
     blurb: 'Eight bass notes repeat from beginning to end while the melody above keeps growing.',
     versionOrder: ['easy', 'medium', 'full'],
     versions: {
-      easy: { key: 'C', R: shift(seq(canon1, canon2, canon1, canon2, 'D5w'), -1, -2), L: seq(rep('C3h G2h | A2h E2h | F2h C2h | F2h G2h', 4), 'C3w'), chords: seq(rep('C G | Am Em | F C | F G', 4), 'C'), tempo: 80, ...W('Slow notes, moved to the white keys') },
+      easy: { key: 'C', R: shift(seq(canon1, canon2, canon1, canon2, 'D5w'), -1, -2), L: seq(rep('C3h G2h | A2h E2h | F2h C3h | F2h G2h', 4), 'C3w'), chords: seq(rep('C G | Am Em | F C | F G', 4), 'C'), tempo: 80, ...W('Slow notes, moved to the white keys') },
       medium: { R: seq(canon1, canon12, canon3, canon12, '[F#4 A4 D5]w'), L: seq(rep(canonBass, 5), 'D3w'), chords: seq(rep(canonCh4, 5), 'D'), level: 4, ...W('The first variations over the famous bass') },
       full: { R: seq(canon1, canon12, canon3, canon4, canon5, canon12, '[F#4 A4 D5]w'), L: seq(rep(canonBass, 2), rep(canonRoll, 2), rep(canonBass, 2), canonRoll, 'D3w'), level: 5, tempo: 88, ...W('More variations, with running eighth notes') }
     }, chords: seq(rep(canonCh4, 7), 'D')
@@ -217,7 +218,7 @@ export default [
     id: 'moonlight-sonata', title: 'Moonlight Sonata (opening)', composer: 'Ludwig van Beethoven', origin: 'Op. 27 No. 2, 1801', level: 5, key: 'Am', time: [4, 4], tempo: 52, tags: ['classical', 'calm'],
     blurb: 'Beethoven called it \u201calmost a fantasia\u201d; the moonlight came later, from a poet who heard a lake at night in it.',
     versionOrder: ['full'],
-    versions: { full: { R: moon, L: moonL, ...W('The opening in La minor, with a short ending') } }, chords: moonCh
+    versions: { full: { R: moon, L: moonL, ...W('The opening in {A} minor, with a short ending') } }, chords: moonCh
   },
   {
     id: 'gymnopedie-1', title: 'Gymnop\u00e9die No. 1', composer: 'Erik Satie', origin: 'Paris, 1888', level: 5, key: 'D', time: [3, 4], tempo: 72, tags: ['classical', 'calm'],
@@ -230,7 +231,7 @@ export default [
     blurb: 'There is no melody at all here, only one broken chord melting into the next.',
     versionOrder: ['easy', 'full'],
     versions: {
-      easy: { R: seq(...preludeBars.slice(0, 19).map(preR)), L: seq(...preludeBars.slice(0, 19).map(preL)), chords: preludeCh.split(' | ').slice(0, 19).join(' | '), tempo: 48, ...W('The first nineteen bars, which end at rest on Do') },
+      easy: { R: seq(...preludeBars.slice(0, 19).map(preR)), L: seq(...preludeBars.slice(0, 19).map(preL)), chords: preludeCh.split(' | ').slice(0, 19).join(' | '), tempo: 48, ...W('The first nineteen bars, which end at rest on {C}') },
       full: {
         R: seq(...preludeBars.map(preR), 'Re F3s A3s C4s F4s C4s A3s C4s A3s F3s A3s F3s D3s F3s D3s', 'Re G4s B4s D5s F5s D5s B4s D5s B4s G4s B4s D4s F4s E4s D4s', '[E4 G4 C5]w'),
         L: seq(...preludeBars.map(preL), 'C2s C3s Re Rq Rh', 'C2s B2s Re Rq Rh', '[C2 C3]w'), level: 5, ...W('The whole prelude')
@@ -251,10 +252,10 @@ export default [
     blurb: 'It was published only forty years after Beethoven\u2019s death, and nobody is certain who Elise was.',
     versionOrder: ['easy', 'medium', 'full'],
     versions: {
-      easy: { time: [3, 4], pickup: 1, tempo: 104, R: twice(`E5s D#5s | ${elA('A4e Re E5s D#5s')} | ${elA('A4q Re')}`), L: `Rq | ${elEasyL} | ${elEasyL}`, chords: `N | ${elACh} | ${elACh}`, ...W('The famous theme in eighth notes over single bass notes') },
-      medium: { time: [3, 4], pickup: 1, tempo: 116, R: twice(`E5s D#5s | ${elA('A4e Re E5s D#5s')} | ${elA('A4q Re')}`), L: twice(`Re | ${elAL} | ${elAL}`), chords: `N | ${elACh} | ${elACh}`, level: 4, ...W('The theme with its rolling left hand') },
+      easy: { time: [3, 4], pickup: 1, tempo: 104, R: twice(`${elUp} | ${elA(elBack)} | ${elA(elEnd)}`), L: `Rq | ${elEasyL} | ${elEasyL}`, chords: `N | ${elACh} | ${elACh}`, ...W('The famous theme in eighth notes over single bass notes') },
+      medium: { time: [3, 4], pickup: 1, tempo: 116, R: twice(`${elUp} | ${elA(elBack)} | ${elA(elEnd)}`), L: twice(`Re | ${elAL} | ${elAL}`), chords: `N | ${elACh} | ${elACh}`, level: 4, ...W('The theme with its rolling left hand') },
       full: {
-        pickup: 1, R: seq('E5s D#5s', elA('A4e Re E5s D#5s'), elA('A4e Rs B4s C5s D5s'), elB, elA('A4e Rs B4s C5s D5s'), elB, elA('A4q Re')),
+        pickup: 1, R: seq(elUp, elA(elBack), elA(elOn), elB, elA(elOn), elB, elA(elEnd)),
         L: seq('Re', elAL, elAL, elBL, elAL, elBL, elAL.replace(/A2s\^5 E3s\^2 A3s\^1 Rs Re$/, '[A2 E3]q Re')),
         chords: `N | ${elACh} | ${elACh} | ${elBCh} | ${elACh} | ${elBCh} | ${elACh}`, level: 6, tempo: 63, ...W('The whole first section, almost exactly as Beethoven wrote it')
       }
