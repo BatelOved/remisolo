@@ -25,3 +25,8 @@ test('names notes both ways', () => {
   assert.equal(label(60, 'letters', true), 'C4');
   assert.equal(midiOf('C2'), 36);
 });
+test('a clef change marks the notes after it and takes no time', () => {
+  const { events, bars } = parseHand('E3h <treble> E5h | D5h <bass> C3h |', 'L');
+  assert.equal(bars, 2);
+  assert.deepEqual(events.map(e => e.clef), [null, 'treble', 'treble', 'bass']);
+});

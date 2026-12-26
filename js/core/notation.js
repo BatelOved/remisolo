@@ -6,6 +6,7 @@
 //   Rq       rest
 // Lengths: w h q e s (whole, half, quarter, eighth, sixteenth). Add . for dotted, 3 for triplet (e3).
 // Suffixes, in any order: ~ ties to the next same note; ^1 finger 1-5 (chords: ^135, low to high).
+//   <treble> <bass>  the notes that follow are written in this clef (drawing only)
 // Every bar must fill the time signature. The first bar may be short when the version has pickup (in beats).
 // A beat is the lower number of the time signature: time [6,8] counts eighths.
 
@@ -26,7 +27,7 @@ export function parseHand(text, hand, time = [4, 4], pickup = 0) {
   const barLen = time[0] * 4 / time[1], pick = pickup * 4 / time[1];
   const events = [];
   const tokens = text.match(/\[[^\]]*\]\S*|\S+/g) ?? [];
-  let bar = 0, at = 0, barStart = 0;
+  let bar = 0, at = 0, barStart = 0, clef = null;              // null: the hand's usual clef
   const close = () => {
     const want = bar === 0 && pick ? pick : barLen, got = at - barStart;
     if (Math.abs(got - want) > 1e-6) throw new Error(`${hand} bar ${bar + 1}: ${got} quarter notes, expected ${want}`);
@@ -34,13 +35,14 @@ export function parseHand(text, hand, time = [4, 4], pickup = 0) {
   };
   for (const tok of tokens) {
     if (tok === '|') { close(); continue; }
+    if (tok === '<treble>' || tok === '<bass>') { clef = tok.slice(1, -1); continue; }
     const m = NOTE.exec(tok);
     if (!m) throw new Error(`${hand} bar ${bar + 1}: cannot read "${tok}"`);
     const names = m[1] ? [m[1]] : m[2] ? m[2].trim().split(/\s+/) : [];
     const dur = LENGTH[m[4]] * (m[5] ? 1.5 : 1) * (m[6] ? 2 / 3 : 1);
     const fingers = /\^(\d+)/.exec(m[7])?.[1].split('').map(Number) ?? [];
     events.push({
-      id: `${hand}${events.length}`, hand, bar, start: at, dur,
+      id: `${hand}${events.length}`, hand, bar, start: at, dur, clef,
       names, midis: names.map(midiOf), rest: !names.length,
       length: m[4], dotted: !!m[5], triplet: !!m[6], tie: m[7].includes('~'), tiedFrom: false, fingers
     });
