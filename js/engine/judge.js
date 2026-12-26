@@ -1,0 +1,159 @@
+// Compares what the learner plays with the written notes. Pure: positions are quarter notes, clocks are milliseconds.
+//
+// flow: the song keeps going; every written note gets one verdict. wait: the song stands still at each step until it is right.
+// Nothing here ever stops or ends a song. Doubt always counts for the learner: 'unsure' never lowers the score.
+const EPS = 1e-6;
+const SURE = 0.6;                                          // microphone events below this are only a guess
+
+const WINDOWS = {                                          // milliseconds: full marks, still on time, can match at all
+  cable: { perfect: 90, good: 200, match: 420 },
+  mic: { perfect: 130, good: 260, match: 500 },
+  screen: { perfect: 120, good: 240, match: 480 }
+};
+
+/**
+ * notes: parseVersion().notes, or the part of them being practised (a loop, one hand).
+ * tempo: quarter notes a minute. source: 'cable' | 'mic' | 'screen'. beatOffset: milliseconds to take off every key press.
+ */
+export function createJudge({ notes, tempo = 80, mode = 'flow', source = 'cable', beatOffset = 0 }) {
+  const list = notes.map(n => ({ ...n, state: null, deltaMs: null, playedMidi: null, timing: null, heardWrong: false, doubt: false }))
+    .sort((a, b) => a.start - b.start || a.midi - b.midi);
+  // The same key written for both hands at the same moment is one key press.
+  const twins = new Map();
+  for (const n of list) { const k = n.start.toFixed(4) + ':' + n.midi, first = twins.get(k); if (first) (first.twins ??= []).push(n); else twins.set(k, n); }
+  const heads = [...twins.values()];
+  const steps = []; for (const n of heads) { const s = steps.at(-1); if (s && Math.abs(s.start - n.start) < 1e-3) s.notes.push(n); else steps.push({ start: n.start, notes: [n] }); }
+  let msPerQuarter = 60000 / tempo, input = source, pos = -Infinity, step = 0, extras = [], lastWrong = null;
+  const w = () => WINDOWS[input] ?? WINDOWS.mic;
+  // At speed the windows of neighbouring notes must not swallow each other, but stay generous.
+  const windowQ = ms => ms / msPerQuarter;
+
+  const settle = (n, state, extra = {}) => { Object.assign(n, { state, ...extra }); for (const t of n.twins ?? []) Object.assign(t, { state, ...extra }); };
+  const hit = (n, midi, deltaMs) => {
+    const a = Math.abs(deltaMs), W = w();
+    const verdict = mode === 'wait' || a <= W.good ? 'correct' : deltaMs < 0 ? 'early' : 'late';
+    const timing = mode === 'wait' ? null : a <= W.perfect ? 1 : a <= W.good ? 1 - 0.3 * (a - W.perfect) / (W.good - W.perfect) : Math.max(0.15, 0.7 - 0.55 * (a - W.good) / (W.match - W.good));
+    settle(n, verdict, { deltaMs: mode === 'wait' ? null : Math.round(deltaMs), playedMidi: midi, timing });
+    return { noteId: n.id, midi, verdict, deltaMs: Math.round(deltaMs) };
+  };
+
+  function flowNote(midi, conf, at) {
+    const reach = windowQ(w().match), open = heads.filter(n => (!n.state || n.state === 'missed') && Math.abs(n.start - at) <= reach + EPS);
+    const same = open.filter(n => n.midi === midi).sort((a, b) => Math.abs(a.start - at) - Math.abs(b.start - at));
+    let n = same[0];
+    if (n) {
+      // A repeated key played late belongs to the older note while that one is still waiting.
+      const older = same.find(o => o.start < n.start && !o.state && at - o.start < windowQ(w().good) && Math.abs(n.start - at) > windowQ(w().perfect));
+      n = older ?? n;
+      if (conf < SURE) { n.doubt = true; return []; }                          // plausible, not certain: becomes 'unsure' if nothing better comes
+      return [hit(n, midi, (at - n.start) * msPerQuarter)];
+    }
+    if (conf < SURE) {
+      // Something was struck but not understood. Give the notes due now the benefit of the doubt.
+      for (const o of open) if (!o.state && Math.abs(o.start - at) <= windowQ(w().good)) o.doubt = true;
+      return [];
+    }
+    // The microphone can mistake a key for its octave, or hear a ringing key again. That is doubt, not a mistake by the learner.
+    if (input === 'mic') {
+      const recent = heads.some(o => o.state && o.state !== 'missed' && o.playedMidi === midi && at - o.start < windowQ(900) && at >= o.start - reach);
+      const octave = conf < 0.9 && heads.some(o => Math.abs(o.start - at) <= reach && Math.abs(o.midi - midi) === 12);
+      if (recent && conf < 0.9) return [];
+      if (octave) { for (const o of open) if (!o.state && Math.abs(o.midi - midi) === 12) o.doubt = true; return []; }
+    }
+    const near = open.filter(o => !o.state && !o.heardWrong && Math.abs(o.start - at) <= windowQ(w().good))
+      .sort((a, b) => (Math.abs(a.start - at) - Math.abs(b.start - at)) || (Math.abs(a.midi - midi) - Math.abs(b.midi - midi)))[0];
+    if (near) { near.heardWrong = true; near.playedMidi = midi; near.deltaMs = Math.round((at - near.start) * msPerQuarter); return [{ noteId: near.id, midi, verdict: 'wrong', deltaMs: near.deltaMs }]; }
+    extras.push({ midi, pos: at });
+    return [{ noteId: null, midi, verdict: 'extra', deltaMs: 0 }];
+  }
+
+  function waitNote(midi, conf, time) {
+    const s = steps[step];
+    if (!s) return [];
+    const n = s.notes.find(o => o.midi === midi && !o.state);
+    if (n) {
+      if (conf < SURE && input === 'mic' && conf < 0.4) return [];
+      const r = hit(n, midi, 0);
+      if (s.notes.every(o => o.state)) { step++; lastWrong = null; }
+      return [r];
+    }
+    if (conf < SURE || s.notes.some(o => o.midi === midi)) return [];
+    if (input === 'mic' && (steps[step - 1]?.notes.some(o => o.midi === midi) || conf < 0.9 && s.notes.some(o => Math.abs(o.midi - midi) === 12))) return [];
+    // One slip on a step counts once, however many tries it takes; the same key bouncing is ignored.
+    if (lastWrong && lastWrong.midi === midi && time - lastWrong.time < 150) return [];
+    lastWrong = { midi, time };
+    const target = s.notes.filter(o => !o.state).sort((a, b) => Math.abs(a.midi - midi) - Math.abs(b.midi - midi))[0];
+    target.heardWrong = true; target.firstWrong ??= midi;
+    return [{ noteId: target.id, midi, verdict: 'wrong', deltaMs: 0 }];
+  }
+
+  const judge = {
+    noteOn({ midi, time = 0, confidence = 1, source: from }, posQuarters) {
+      if (from) input = from;
+      return mode === 'wait' ? waitNote(midi, confidence, time) : flowNote(midi, confidence, posQuarters - windowQ(beatOffset));
+    },
+    /** Moves on to posQuarters and settles notes that can no longer be played. */
+    advance(posQuarters) {
+      if (mode === 'wait') return [];
+      pos = posQuarters; const out = [];
+      // The microphone needs up to a third of a second to name a low note, so wait a little longer before calling it missed.
+      const late = windowQ(w().match + (input === 'mic' ? 320 : 40) + beatOffset);
+      for (const n of heads) {
+        if (n.start + late >= posQuarters) break;
+        if (n.state) continue;
+        const verdict = n.doubt && !n.heardWrong ? 'unsure' : 'missed';
+        settle(n, verdict, { playedMidi: n.playedMidi }); out.push({ noteId: n.id, midi: n.midi, verdict });
+      }
+      return out;
+    },
+    waitingFor: () => mode === 'wait' ? (steps[step]?.notes.filter(n => !n.state).map(n => n.midi) ?? []) : [],
+    /** Wait mode: where the song is standing, in quarter notes, or null when every step is done. */
+    waitingAt: () => mode === 'wait' ? steps[step]?.start ?? null : null,
+    /** Wait mode: moves past a step the microphone cannot confirm. Its open notes become 'unsure'. */
+    skip() { const s = steps[step]; if (mode !== 'wait' || !s) return []; const open = s.notes.filter(n => !n.state); open.forEach(n => settle(n, 'unsure')); step++; lastWrong = null; return open.map(n => ({ noteId: n.id, midi: n.midi, verdict: 'unsure' })); },
+    /** Notes due around a position: feed these to input.setExpected(). */
+    expected: (posQuarters, beforeMs = 400, afterMs = 500) => mode === 'wait' ? (steps[step]?.notes ?? []).filter(n => !n.state).map(n => ({ midi: n.midi, start: n.start }))
+      : heads.filter(n => (!n.state) && n.start >= posQuarters - windowQ(beforeMs) && n.start <= posQuarters + windowQ(afterMs)).map(n => ({ midi: n.midi, start: n.start })),
+    /** The tempo changed. Written positions stay the same. */
+    setTempo(bpm) { msPerQuarter = 60000 / bpm; },
+    /** Starts a loop pass: forgets the verdicts from `from` up to `to` (quarters), or everything. */
+    restart(from = -Infinity, to = Infinity) {
+      for (const n of list) if (n.start >= from - EPS && n.start < to - EPS) Object.assign(n, { state: null, deltaMs: null, playedMidi: null, timing: null, heardWrong: false, doubt: false, firstWrong: undefined });
+      extras = extras.filter(e => e.pos < from || e.pos >= to); pos = from; lastWrong = null;
+      step = Math.max(0, steps.findIndex(s => s.notes.some(n => !n.state)));
+    },
+    result() {
+      const value = n => {                                                     // how right the key was, 0 to 1; null when it cannot be judged
+        if (n.state === 'unsure' || !n.state) return null;
+        if (n.state === 'missed') return 0;
+        return n.heardWrong ? (mode === 'wait' ? 0.4 : 0.6) : 1;               // corrected after a slip
+      };
+      const judged = heads.filter(n => value(n) !== null), hits = judged.filter(n => n.state !== 'missed'), timed = hits.filter(n => n.timing !== null);
+      const mean = (a, f) => a.length ? a.reduce((s, x) => s + f(x), 0) / a.length : 0;
+      const settled = heads.filter(n => n.state).length;
+      // Stray keys cost a little, never more than a fifth of the pitch score.
+      const stray = judged.length ? Math.min(0.2, 0.5 * extras.length / Math.max(8, heads.length)) : 0;
+      const pitch = 100 * mean(judged, value) * (1 - stray);
+      const timing = mode === 'wait' ? null : 100 * mean(timed, n => n.timing);
+      const score = timing === null ? pitch : 0.7 * pitch + 0.3 * (hits.length ? timing : 0);
+      // Heard: how much of the song there is an honest verdict for. Silence is not an answer either:
+      // a song in which nothing at all was picked up was not heard.
+      const heard = heads.length && hits.length + heads.filter(n => n.heardWrong && n.state === 'missed').length ? 100 * judged.length / heads.length : 0;
+      const stars = heard < 80 ? 0 : score >= 90 ? 3 : score >= 75 ? 2 : score >= 55 ? 1 : 0;
+      const bars = [...new Set(list.map(n => n.bar))].sort((a, b) => a - b);
+      const perBar = bars.map(bar => {
+        const ns = heads.filter(n => n.bar === bar && value(n) !== null);
+        if (!ns.length) return { bar, score: null };
+        const p = 100 * mean(ns, value), t = ns.filter(n => n.timing !== null);
+        return { bar, score: Math.round(mode === 'wait' ? p : 0.7 * p + 0.3 * 100 * mean(t, n => n.timing)) };
+      });
+      const weakBars = perBar.filter(b => b.score !== null && b.score < 75).sort((a, b) => a.score - b.score).slice(0, 4).map(b => b.bar).sort((a, b) => a - b);
+      return {
+        score: Math.round(score), pitch: Math.round(pitch), timing: timing === null ? null : Math.round(timing), heard: Math.round(heard), stars,
+        perNote: list.map(n => ({ noteId: n.id, midi: n.midi, bar: n.bar, hand: n.hand, verdict: n.state === 'missed' && n.heardWrong ? 'wrong' : n.state ?? 'unplayed', deltaMs: n.deltaMs, playedMidi: n.playedMidi ?? n.firstWrong ?? null })),
+        perBar, weakBars, extras: extras.length, complete: settled === heads.length
+      };
+    }
+  };
+  return judge;
+}
