@@ -181,7 +181,7 @@ test('tomorrow and keep going: a preview that comes true, three different choice
 });
 test('a song nobody played earns nothing; half of its notes make it count', async () => {
   const total = 13, run = async (share, meta = {}) => {                                         // 'three' has 13 notes
-    const clock = clockAt(START), c = await newCoach(clock), won = []; c.on('celebrate', x => won.push(x.id)); let i = 0; const result = perform(music, 'three', 'easy', { chance: () => 1, rnd: () => 0.5 });
+    const clock = clockAt(START), c = await newCoach(clock), won = []; c.today(); c.on('celebrate', x => won.push(x.id)); let i = 0; const result = perform(music, 'three', 'easy', { chance: () => 1, rnd: () => 0.5 });
     assert.equal(result.perNote.length, total); for (const p of result.perNote) if (i++ >= share * total) Object.assign(p, { verdict: 'missed', playedMidi: null }); if (!share) Object.assign(result, { heard: 0, score: 0, stars: 0 }); else Object.assign(result, { score: 100 * share, stars: 0 });
     c.record({ type: 'song', songId: 'three', versionId: 'easy', hands: 'R', mode: 'live', result, ...meta });
     return { won, songs: c.progress().totals.songsPlayed, goal: c.weekly().find(g => g.id === 'songs').progress, done: c.today().plan.find(x => x.kind === 'song').done, scores: c.progress().scores.three?.length ?? 0, working: c.insights().working.length };
