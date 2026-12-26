@@ -84,7 +84,7 @@ export function planner(c) {
     for (const s of cat.songs) {
       if (skip.includes(s.id)) continue;
       cat.versionsOf(s).forEach((v, i, list) => {
-        if (mastered(v) || (i && !mastered(list[i - 1]) && v.level > level)) return;
+        if (mastered(v) || list.slice(i + 1).some(mastered) || (i && !mastered(list[i - 1]) && v.level > level)) return;
         const st = songState(v), hands = v.hands.length > 1 && !playsBoth && level < 2 ? 'R' : 'RL', need = v.pairs[hands].length ? v.pairs[hands] : v.pairs.RL;
         const unknown = need.filter(k => !known.has(k)).length;
         rows.push({ v, unknown, cost: unknown * 3 + Math.max(0, v.level - level) * 4 + Math.max(0, level - v.level) * 1.5 + (hands === 'R' && v.hands.length > 1 ? 2 : 0)
@@ -98,8 +98,8 @@ export function planner(c) {
     if (now_) return songItem(now_, undefined, minutes, 'song');
     const f = fresh(skip, extraKnown);
     if (!f) { const r = refresher(skip, minutes, true); return r && { ...r, slot: 'song' }; }
-    const weak = slipped().map(x => x.k).find(k => f.v.pairs.RL.includes(k)), st = songState(f.v);
-    const reason = st ? diffDays(st.lastDay, day) >= 7 ? 'You left this one a while ago. It will feel easier now.' : 'Almost settled. One more visit does it good.' : weak ? `A new song that uses ${say(pairOf(weak).midi)}, the note you are working on.` : f.unknown ? 'A new song, with a little to discover. Listen to it first.' : 'A new song made of notes you already know.';
+    const weak = slipped().map(x => x.k).find(k => f.v.pairs.RL.includes(k)), st = songState(f.v), simpler = cat.versionsOf(cat.song.get(f.v.songId)).some(v => v.versionId !== f.v.versionId && skills.known(v.songId, v.versionId));
+    const reason = st ? diffDays(st.lastDay, day) >= 7 ? 'You left this one a while ago. It will feel easier now.' : 'Almost settled. One more visit does it good.' : simpler ? 'You know this tune already. Here is a fuller version of it.' : weak ? `A new song that uses ${say(pairOf(weak).midi)}, the note you are working on.` : f.unknown ? 'A new song, with a little to discover. Listen to it first.' : 'A new song made of notes you already know.';
     return songItem(f.v, reason, minutes, 'song', false);
   }
 
@@ -132,11 +132,15 @@ export function planner(c) {
   const free = (minutes, slot = 'favourite') => ({ kind: 'free', slot, title: 'Free play', reason: 'Play anything you like. There is nothing to get right.', minutes, target: {} });
   function warmup(minutes) {
     const left = skills.weak('sk:L') || (skills.get('sk:L')?.acc ?? 1) < (skills.get('sk:R')?.acc ?? 1) - 0.1;
-    const list = cat.warmups.filter(w => (w.level ?? 1) <= level && cat.versionsOf(w).length)
-      .map(w => ({ w, v: cat.versionsOf(w)[0], x: skills.warmups.get(w.id), r: rnd() })).map(o => ({ ...o, cost: (o.x ? 1 + 4 / (1 + (now - o.x.last) / 86400000) : 0) + Math.abs((o.w.level ?? 1) - level) - (left && o.v.hands.includes('L') ? 2 : 0) + o.r }))
+    const bass = skills.pairs().some(k => k[0] === 'b'), bothReady = level >= 2 && !!skills.get('sk:L');
+    const fits = v => !v.hands.includes('L') || (v.hands.length > 1 ? bothReady : bass);
+    const best = cat.warmups.filter(w => (w.level ?? 1) <= level).map(w => ({ w, list: cat.versionsOf(w).filter(fits), x: skills.warmups.get(w.id), r: rnd() })).filter(o => o.list.length)
+      .map(o => ({ ...o, cost: (o.x ? 1 + 4 / (1 + (now - o.x.last) / 86400000) : 0) + Math.abs((o.w.level ?? 1) - level) - (left && o.list.some(v => v.hands.includes('L')) ? 2 : 0) + o.r }))
       .sort((a, b) => a.cost - b.cost)[0];
-    if (!list) return null;
-    return { kind: 'warmup', slot: 'warmup', title: list.w.title, reason: left && list.v.hands.includes('L') ? 'Your left hand gets a little extra care today.' : list.w.why ?? 'Loose fingers first.', minutes, target: { warmupId: list.w.id, versionId: list.v.versionId, hands: list.v.hands, tempoPct: 100 } };
+    if (!best) return null;
+    // The hands take turns from visit to visit; a weaker left hand gets its own turn first.
+    const own = left ? best.list.filter(v => v.hands.includes('L')) : [], from = own.length ? own : best.list, v = from[(best.x?.times ?? 0) % from.length];
+    return { kind: 'warmup', slot: 'warmup', title: best.w.title, reason: own.length ? 'Your left hand gets a little extra care today.' : best.w.why ?? 'Loose fingers first.', minutes, target: { warmupId: best.w.id, versionId: v.versionId, hands: v.hands, tempoPct: 100 } };
   }
   const testDue = () => skills.pairs().length >= 5 && skills.lessons.size + skills.songs.size >= 3 && (!skills.reading.length || diffDays(skills.reading.at(-1).date, day) >= TEST_EVERY);
   const test = minutes => ({ kind: 'reading-test', slot: 'favourite', title: 'Reading test', reason: skills.reading.length ? 'Two weeks since the last one. See how your reading has grown.' : 'Two minutes to see where your reading stands. It is only a snapshot.', minutes, target: {} });

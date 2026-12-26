@@ -294,7 +294,7 @@ export async function createCoach({ music = {}, now = () => new Date(), store })
       for (const l of Object.values(scores)) l.sort((a, b) => a.date < b.date ? -1 : a.date > b.date ? 1 : 0);
       const path = {}; let open = true;
       for (const l of catalog.lessons) { const done = skills.lessonDone(l.id); path[l.id] = done ? 'done' : open ? 'open' : 'locked'; if (!done) open = false; }
-      const pack = x => ({ date: x.date, score: x.score, stars: x.stars, tempoPct: x.tempoPct, pitch: x.pitch ?? null, timing: x.timing ?? null, take: kv.get('take:' + x.id)?.v ?? null });
+      const pack = x => ({ id: x.id, date: x.date, score: x.score, stars: x.stars, tempoPct: x.tempoPct, pitch: x.pitch ?? null, timing: x.timing ?? null, take: kv.get('take:' + x.id)?.v ?? null });
       const compare = then(skills).map(x => ({ ...x, then: pack(x.then), now: pack(x.now), days: diffDays(x.then.date, x.now.date) }));
       const stars = {};
       for (const [id, l] of Object.entries(scores)) stars[id] = Math.max(0, ...l.map(x => x.stars));

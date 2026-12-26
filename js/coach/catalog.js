@@ -92,7 +92,9 @@ export function digestOf(v, result, source) {
     const octave = p.verdict === 'wrong' && source !== 'cable' && Number.isFinite(p.playedMidi) && p.playedMidi !== p.midi && (p.playedMidi - p.midi) % 12 === 0;
     if (!missed && !octave) {
       add('sk', 'pitch', ok);
-      if (r) { add('n', r.pair, ok); if (r.interval) add('iv', String(r.interval), ok); }
+      // Notes far outside a staff are played, but not drilled as reading.
+      const home = r?.pair[0] === 'b' ? p.midi <= 64 : p.midi >= 55;
+      if (r) { if (home) add('n', r.pair, ok); if (r.interval) add('iv', String(r.interval), ok); }
     }
     if (ok && result.timing != null) {
       add('sk', 'timing', p.verdict === 'correct');
