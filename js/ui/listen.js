@@ -67,7 +67,7 @@ export function createListening(ctx) {
     if (cable) { el.classList.add('cable'); fill(el, icon('cable', 20), h('span', 'Cable connected')); return; }
     if (s.micOn) { el.classList.add('on'); fill(el, h('i.dot'), h('span', s.problem === 'noisy' ? PROBLEM.noisy.label : 'Microphone on'), s.problem === 'noisy' ? h('button', { type: 'button', onclick: () => help() }, 'Tips') : null, h('button', { type: 'button', onclick: () => { off = true; apply(); } }, 'Turn off')); return; }
     el.classList.add('off');
-    if (starting && want()) { fill(el, h('i.dot'), h('span', 'Starting the microphone…')); return; }
+    if (want() && (starting || !s.problem && input.micOpening)) { fill(el, h('i.dot'), h('span', 'Starting the microphone…')); return; }
     const issue = want() ? s.problem : held && want0() ? blocked : null;
     if (issue && issue !== 'no-answer') { fill(el, icon('micOff', 20), h('span', problemOf(issue).label), h('button', { type: 'button', onclick: () => help({ problem: issue }) }, 'Fix')); return; }
     if (!owner && !off) { el.style.paddingRight = '16px'; fill(el, icon('micOff', 20), h('span', 'Microphone off until you play')); return; }

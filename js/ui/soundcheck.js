@@ -3,6 +3,7 @@ import { h, fill, createScope } from './dom.js';
 import { icon } from './icons.js';
 import { btn, dialog } from './widgets.js';
 import { PROBLEM } from './listen.js';
+import { APP_VERSION } from './pianocheck.js';
 import { heardWrong } from './words.js';
 
 const WHERE = { 60: 'It is in the middle of the piano, left of a group of two black keys.', 67: 'Four white keys further to the right.', 52: 'Now to the left: the second white key right of the lower {C3}.', 72: 'And now the next {C5}, to the right of the middle.' };
@@ -25,7 +26,7 @@ export async function runCheck(ctx, box, scope) {
     const r = await ctx.input.calibrate(onStep);
     if (scope.closed) return null;
     const st = ctx.input.status ?? {};
-    if (!r || r.ok === false) return { ok: false, problem: left ? 'left' : st.problem ?? null, keys: r?.keys };
+    if (!r || r.ok === false) return { ok: false, problem: left ? 'left' : st.problem ?? null, keys: r?.keys, losses: r?.losses };
     const patch = { checkedAt: Date.now() };
     if (r.delayFound !== false && Number.isFinite(r.offsetMs)) patch.micOffsetMs = Math.max(-200, Math.min(500, Math.round(r.offsetMs)));
     if (Number.isFinite(r.tuningCents)) patch.tuningCents = Math.max(-100, Math.min(100, Math.round(r.tuningCents)));
@@ -44,7 +45,7 @@ export const soundCheck = ctx => dialog((close, scope) => {
     fill(acts, btn('Stop', () => close(null), { kind: 'soft' }));
     const r = await runCheck(ctx, box, scope); ctx.input.stopListening(); if (scope.closed || !r) return;
     const x = PROBLEM[r.problem];
-    fill(box, h('h2.d2', r.ok ? 'Remisolo knows your piano' : x?.title ?? 'That didn’t work'), h('p.big', r.ok ? (r.noise > 0.03 ? 'The room is rather noisy, so an unclear note may slip through now and then.' : r.delayFound === false ? 'The notes came through clearly. I couldn’t hear my own ticks, so I use the usual delay. If right notes are marked late, turn the iPad’s volume up and repeat this check.' : 'The notes came through clearly. The microphone is off again.') : x ? x.text : 'The notes were not clear enough. Bring the iPad closer, check that no headphones are in the piano, and try again.'), r.keys?.length ? h('p', r.keys.map(k => `${ctx.note(k.midi, true)}: ${k.heard === k.midi ? 'heard' : k.heard ? `heard ${ctx.note(k.heard, true)}` : 'nothing heard'}`).join(' · ')) : r.why && !x ? h('p.mute', `Reason: ${r.why}`) : null);
+    fill(box, h('h2.d2', r.ok ? 'Remisolo knows your piano' : x?.title ?? 'That didn’t work'), h('p.big', r.ok ? (r.noise > 0.03 ? 'The room is rather noisy, so an unclear note may slip through now and then.' : r.delayFound === false ? 'The notes came through clearly. I couldn’t hear my own ticks, so I use the usual delay. If right notes are marked late, turn the iPad’s volume up and repeat this check.' : 'The notes came through clearly. The microphone is off again.') : x ? x.text : 'The notes were not clear enough. Bring the iPad closer, check that no headphones are in the piano, and try again.'), r.keys?.length ? h('p', r.keys.map(k => `${ctx.note(k.midi, true)}: ${k.heard === k.midi ? 'heard' : k.heard ? `heard ${ctx.note(k.heard, true)}` : 'nothing heard'}`).join(' · ') + (r.losses?.length ? ` · microphone taken away and reopened: ${r.losses.join(', ')}` : '')) : r.why && !x ? h('p.mute', `Reason: ${r.why}`) : null, h('p.mute', `Remisolo ${APP_VERSION}`));
     fill(acts, r.ok ? btn('Done', () => close(r), { kind: 'gold' }) : [btn('Try again', go, { icon: 'restart', kind: 'gold' }), btn('Close', () => close(null), { kind: 'soft' })]);
   };
   go();

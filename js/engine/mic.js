@@ -17,10 +17,11 @@ const WAYS = [
   { name: 'script', session: 'play-and-record', tap: 'script', renew: true },
   { name: 'meter+asked again', session: 'play-and-record', tap: 'meter', renew: true, ask: true, hush: true }
 ];
-const QUIET_CHECKS = 6;                                                    // seconds of pure silence after which an open microphone counts as dead
+const QUIET_CHECKS = 3;                                                    // seconds of pure silence after which an open microphone counts as dead
+const MUTE_PATIENCE = 1200, RESCUES = 3, RESCUE_SPAN = 30000;             // milliseconds; at most this many repairs in this time
 
-export function createMic({ nav, AudioCtx, Worklet, now, every, cancel, wait = 900, getSound = null, makeDetector, onEvents, onState }) {
-  let token = 0, live = null, opening = null, starting = null, best = null, trail = [];
+export function createMic({ nav, AudioCtx, Worklet, now, every, cancel, wait = 900, visible = () => true, getSound = null, makeDetector, onEvents, onState }) {
+  let token = 0, live = null, opening = null, starting = null, best = null, trail = [], rescues = [], losses = [];
   const env = { every, cancel, Worklet };
 
   function untap(s) {                                                      // lets go of the way in, keeps the microphone
@@ -45,8 +46,25 @@ export function createMic({ nav, AudioCtx, Worklet, now, every, cancel, wait = 9
     onState(reason);
   }
 
-  async function begin(mine) {
-    const s = starting = { stream: null, ctx: null };
+  /**
+   * The browser took the microphone away or feeds silence, for example because the app itself started to play. Opens it again at once,
+   * but only while the page is in front and it was on: a microphone that was turned off stays off.
+   */
+  function lost(s, reason, what) {
+    if (live !== s) return;
+    losses.push(what); if (losses.length > 8) losses.shift();
+    const t = now(); rescues = rescues.filter(x => t - x < RESCUE_SPAN);
+    if (!visible() || rescues.length >= RESCUES) { close(reason); return; }
+    rescues.push(t);
+    const mine = ++token; live = null; opening = Promise.resolve();        // counts as opening from here on
+    // The running sound engine was started by a tap. A new one might not be allowed to start now, so it is kept.
+    let ctx = null; if (s.ctx?.state === 'running') { ctx = s.ctx; ctx.onstatechange = null; s.ctx = null; }
+    drop(s); start(mine, reason, ctx); onState(null);
+  }
+  function start(mine, reason, ctx) { const p = begin(mine, reason, ctx).finally(() => { if (opening === p) opening = null; }); return opening = p; }
+
+  async function begin(mine, before = null, ctx = null) {                  // before: why it has to be opened again, ctx: a sound engine to go on with
+    const s = starting = { stream: null, ctx, kept: !!ctx };
     const stale = () => mine !== token;
     trail = [];
     try {
@@ -62,7 +80,7 @@ export function createMic({ nav, AudioCtx, Worklet, now, every, cancel, wait = 9
     } catch (e) {
       if (stale()) { drop(s); return; }
       starting = null; drop(s); endMicSession(nav);
-      onState(e.name === 'Silent' ? 'silent' : e.name === 'NotSupportedError' || e.name === 'NotFoundError' || e.name === 'TypeError' ? 'unsupported' : e.name === 'AbortError' ? 'interrupted' : 'refused');
+      onState(before ? before : e.name === 'Silent' ? 'silent' : e.name === 'NotSupportedError' || e.name === 'NotFoundError' || e.name === 'TypeError' ? 'unsupported' : e.name === 'AbortError' ? 'interrupted' : 'refused');
     }
   }
 
@@ -73,7 +91,7 @@ export function createMic({ nav, AudioCtx, Worklet, now, every, cancel, wait = 9
     if (w.ask && s.stream) { release(s); shut(s); }
     if (w.hush) { const c = getSound?.(); if (c?.state === 'running') { s.hushed = c; try { await c.suspend(); } catch {} if (stale()) return false; } }
     const make = () => { const c = new AudioCtx({ latencyHint: 'interactive' }); Promise.resolve(c.resume?.()).catch(() => {}); return c; };
-    if (w.renew) shut(s); else s.ctx ??= make();
+    if (w.renew && !(s.kept && trail.length === 1)) shut(s); else s.ctx ??= make();
     if (!s.stream) {
       const stream = await nav.mediaDevices.getUserMedia({ audio: w.ask ? true : PLAIN });   // a refusal ends the whole search
       s.stream = stream;
@@ -117,10 +135,13 @@ export function createMic({ nav, AudioCtx, Worklet, now, every, cancel, wait = 9
       if (ev.length) onEvents(ev.map(e => ({ ...e, time: s.clock.toPage(s.start + e.time) })));
       s.watch?.(x);
     };
-    s.guard = every(() => { still = sound ? 0 : still + 1; sound = false; if (still >= QUIET_CHECKS && live === s) { best = null; close('silent'); } }, 1000);
-    for (const t of s.stream.getTracks()) { t.onended = () => { if (live === s) close('interrupted'); }; t.onmute = () => { if (live === s) close('interrupted'); }; }
+    s.guard = every(() => { still = sound ? 0 : still + 1; sound = false; if (still >= QUIET_CHECKS && live === s) { best = null; lost(s, 'silent', 'silence'); } }, 1000);
+    for (const t of s.stream.getTracks()) {
+      t.onended = () => lost(s, 'interrupted', 'ended');
+      t.onmute = () => { setTimeout(() => { if (t.muted) lost(s, 'interrupted', 'muted'); }, wait && MUTE_PATIENCE * wait / 900); };   // often only for a moment
+    }
     let ran = s.ctx.state === 'running';
-    s.ctx.onstatechange = () => { if (s.ctx.state === 'running') ran = true; else if (live === s && (ran || s.ctx.state === 'interrupted')) close('interrupted'); };
+    s.ctx.onstatechange = () => { if (s.ctx.state === 'running') ran = true; else if (live === s && (ran || s.ctx.state === 'interrupted')) lost(s, 'interrupted', `engine ${s.ctx.state}`); };
     live = s; starting = null; unhush(s); onState(null);
   }
   return {
@@ -136,14 +157,16 @@ export function createMic({ nav, AudioCtx, Worklet, now, every, cancel, wait = 9
     },
     /** What the last opening tried, in numbers: [{ way, ok, samples, peak, engine, rate, muted, ms }]. */
     get trail() { return trail; },
+    /** What took the microphone away since it was turned on. */
+    get losses() { return losses; },
     get on() { return !!live; },
     get opening() { return !!opening; },
     get live() { return live; },
     open() {
       if (live) return Promise.resolve();
       if (opening) return opening;
-      const mine = ++token, p = begin(mine).finally(() => { if (opening === p) opening = null; });
-      return opening = p;
+      rescues = []; losses = [];
+      return start(++token);
     },
     close
   };

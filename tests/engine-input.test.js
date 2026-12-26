@@ -72,9 +72,6 @@ test('microphone: every way out releases it completely', async () => {
     hidden: ({ w }) => { w.doc.hidden = true; w.doc.fire('visibilitychange'); },
     pagehide: ({ w }) => w.env.win.pagehide.forEach(f => f()),
     freeze: ({ w }) => w.doc.fire('freeze'),
-    ended: ({ w }) => w.log.tracks[0].onended(),
-    muted: ({ w }) => w.log.tracks[0].onmute(),
-    interrupted: ({ w }) => { const c = w.log.contexts.at(-1); c.state = 'interrupted'; c.onstatechange(); }
   };
   for (const [name, leave] of Object.entries(exits)) for (const worklet of [true, false]) {
     const x = await make({ worklet }); await x.input.startListening({ mic: true }); assert.ok(x.input.status.micOn, name);
@@ -97,8 +94,7 @@ test('microphone: a way that brings only silence is given up for the next, and n
 test('microphone: nothing but silence is reported and closed, at the start and later on', async () => {
   const x = await make({ silent: ['meter', 'worklet', 'script'] }); await x.input.startListening({ mic: true });
   assert.equal(x.input.status.problem, 'silent'); assert.equal(x.input.listening, false); assert.equal(x.w.micLive(), false); assert.equal(x.input.micTrail.length, 5);
-  const y = await make({}); await y.input.startListening({ mic: true }); for (let i = 0; i < 5; i++) y.w.tick(); assert.ok(y.input.status.micOn);
-  for (let i = 0; i < 3; i++) y.w.tick(); assert.equal(y.input.status.problem, 'silent'); assert.equal(y.w.micLive(), false);
+  const y = await make({}); await y.input.startListening({ mic: true }); y.w.tick(); y.w.tick(); assert.ok(y.input.status.micOn); y.w.log.dead = true; for (let i = 0; i < 4; i++) y.w.tick(); await new Promise(r => setTimeout(r, 600)); assert.equal(y.input.status.problem, 'silent'); assert.equal(y.w.micLive(), false);
 });
 test('microphone: leaving while the ways are being tried closes everything', async () => {
   for (const ms of [1, 30, 70, 130, 180, 215]) {
@@ -152,6 +148,19 @@ test('delay: a tick is found in noise, silence gives nothing', () => {
 });
 test('sound check: a microphone that is taken away is reported with the reason', async () => {
   const x = await make({}); x.w.env.setTimeout = f => setTimeout(f, 1);
-  const p = x.input.calibrate(s => { if (s.kind === 'key') x.w.log.tracks[0].onmute(); });
+  const p = x.input.calibrate(s => { if (s.kind === 'key') { x.w.log.micAnswer = 'no'; x.w.log.tracks[0].onended(); } });
   await assert.rejects(p, e => e.code === 'interrupted'); assert.equal(x.w.micLive(), false);
+});
+test('microphone: taken away by the browser, it comes back by itself, but not endlessly and never in the background', async () => {
+  const ways = { ended: w => w.log.tracks.at(-1).onended(), muted: w => { const t = w.log.tracks.at(-1); t.muted = true; t.onmute(); }, interrupted: w => { const c = w.log.contexts.at(-1); c.state = 'interrupted'; c.onstatechange(); } };
+  const rest = async () => { await new Promise(r => setTimeout(r, 70)); await settle(); };
+  for (const [name, take] of Object.entries(ways)) {
+    const x = await make({}); await x.input.startListening({ mic: true });
+    for (let i = 0; i < 3; i++) { take(x.w); await rest(); assert.ok(x.input.status.micOn, `${name} ${i}`); assert.equal(x.input.status.problem, null); assert.equal(x.w.log.tracks.filter(t => t.readyState === 'live').length, 1); assert.equal(x.w.log.contexts.filter(c => c.state !== 'closed').length, 1); }
+    take(x.w); await rest(); assert.equal(x.input.status.problem, 'interrupted', name); assert.equal(x.w.micLive(), false); assert.equal(x.w.timers(), x.idle);
+    assert.ok(!x.states.some(s => s.problem && s !== x.states.at(-1)), 'no false alarm on the way');
+    const y = await make({}); await y.input.startListening({ mic: true }); take(y.w); y.input.stopListening(); await rest(); assert.equal(y.w.micLive(), false, name + ', then stopped'); assert.equal(y.input.status.problem, null);
+    const z = await make({}); await z.input.startListening({ mic: true }); z.w.doc.hidden = true; take(z.w); await rest(); assert.equal(z.w.micLive(), false, name + ' in the background');
+  }
+  const m = await make({}); await m.input.startListening({ mic: true }); const t = m.w.log.tracks[0]; t.muted = true; t.onmute(); t.muted = false; await rest(); assert.equal(m.w.log.asks, 1, 'a short mute is waited out');
 });

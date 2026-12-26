@@ -36,7 +36,7 @@ export function createInput({ getSettings = () => ({}), getPlaying = null, getSo
   // ---- microphone
   let recent = [], quiet = [];
   const mic = createMic({
-    nav, AudioCtx: env.AudioContext ?? env.webkitAudioContext, Worklet: env.AudioWorkletNode, now, getSound, wait: env.micWait,
+    nav, AudioCtx: env.AudioContext ?? env.webkitAudioContext, Worklet: env.AudioWorkletNode, now, getSound, wait: env.micWait, visible: () => !hidden(),
     every: env.setInterval?.bind(env) ?? setInterval, cancel: env.clearInterval?.bind(env) ?? clearInterval,
     makeDetector: rate => {
       const d = createDetector({ sampleRate: rate, tuningCents: settings().tuningCents ?? 0 });
@@ -109,6 +109,9 @@ export function createInput({ getSettings = () => ({}), getPlaying = null, getSo
     probe: () => mic.probe(),
     /** The ways the microphone was last opened, and what each brought. */
     get micTrail() { return mic.trail; },
+    /** True while the microphone is being opened, also when it is opened again after a break. */
+    get micOpening() { return mic.opening; },
+    get micLosses() { return mic.losses; },
 
     /** Ends a running calibration and closes the microphone. */
     cancelCalibrate() { if (checking) input.stopListening(); },
@@ -126,7 +129,7 @@ export function createInput({ getSettings = () => ({}), getPlaying = null, getSo
       const s = mic.live;
       if (!s) checking = false;
       if (!s) throw Object.assign(new Error('Microphone not available'), { code: problem ?? 'refused' });
-      const check = () => { if (mic.live !== s) throw Object.assign(new Error('Stopped'), { code: problem ?? 'stopped' }); };   // the reason is gone once the microphone is closed for good
+      const check = () => { if (!mic.on && !mic.opening) throw Object.assign(new Error('Stopped'), { code: problem ?? 'stopped' }); };   // the reason is gone once the microphone is closed for good
       const wait = async ms => { for (let t = 0; t < ms; t += 50) { await new Promise(r => env.setTimeout(r, 50)); check(); } };
       let stopKeys = () => {};
       try {
@@ -141,16 +144,16 @@ export function createInput({ getSettings = () => ({}), getPlaying = null, getSo
           let got = null; stopKeys(); stopKeys = input.on('note', e => { if (e.source !== 'mic' || e.type !== 'on' || e.confidence < 0.6 || got === midi) return; got = e.midi; if (got !== midi) onStep({ kind: 'wrong', midi, heard: got }); });
           for (let t = 0; t < KEY_TIME && got !== midi; t += 50) await wait(50);
           stopKeys();
-          if (got === midi) { await wait(200); const c = s.detector.measureTuning(midi); if (c !== null) cents.push(c); }
+          if (got === midi) { await wait(200); const c = mic.live?.detector.measureTuning(midi) ?? null; if (c !== null) cents.push(c); }
           keys.push({ midi, heard: got }); onStep({ kind: 'heard', midi, heard: got, ok: got === midi });
           await wait(500);
         }
         const tuningCents = cents.length >= 2 ? Math.round(cents.sort((a, b) => a - b)[cents.length >> 1]) : 0;
-        s.detector.setTuning(tuningCents);
+        mic.live?.detector.setTuning(tuningCents);
         // Last, because some tablets take the microphone away when it hears the app play. Then the usual delay has to do.
         const ok = keys.filter(k => k.heard === k.midi).length >= 3; let delay = null;
-        if (ok) { onStep({ kind: 'delay' }); try { delay = await measureDelay(s, wait); } catch (e) { if (hidden() || !['interrupted', 'silent'].includes(e.code)) throw e; } }
-        const result = { offsetMs: Math.round(delay ?? DEFAULT_DELAY), delayFound: delay !== null, tuningCents, noise: +noise.toFixed(5), keys, ok };
+        if (ok) { onStep({ kind: 'delay' }); try { for (let i = 0; i < 2 && delay === null; i++) { for (let t = 0; t < 6000 && !mic.live; t += 50) await wait(50); if (mic.live) delay = await measureDelay(mic.live, wait); } } catch (e) { if (hidden() || !['interrupted', 'silent'].includes(e.code)) throw e; } }
+        const result = { offsetMs: Math.round(delay ?? DEFAULT_DELAY), delayFound: delay !== null, tuningCents, noise: +noise.toFixed(5), keys, ok, losses: [...mic.losses] };
         onStep({ kind: 'done', result });
         return result;
       } finally { checking = false; stopKeys(); s.watch = s.listen = null; if (!was) input.stopListening(); }
