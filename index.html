@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Piano connection check</title>
+<style>
+:root{--bg:#f4f1ea;--card:#fffdf8;--ink:#1f2a2e;--soft:#5d696c;--line:#d9d3c5;--go:#0f6b5c;--ok:#0f6b5c;--bad:#b3261e}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:18px/1.45 -apple-system,system-ui,sans-serif;padding:24px max(20px,env(safe-area-inset-right)) 40px max(20px,env(safe-area-inset-left))}
+main{max-width:860px;margin:auto}
+h1{font-size:32px;line-height:1.1;margin:0 0 4px}
+h2{font-size:21px;margin:0}
+p{margin:6px 0}
+.soft{color:var(--soft)}
+#now{position:sticky;top:0;background:var(--bg);padding:10px 0;display:flex;align-items:baseline;gap:20px}
+#big{font-size:64px;font-weight:700;line-height:1}
+section{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px 20px;margin-top:14px}
+section.wait{opacity:.5}
+section.done h2::after{content:" ✓ done";color:var(--ok)}
+section.fail h2::after{content:" ✕ did not work";color:var(--bad)}
+button{font-family:inherit;font-size:18px;font-weight:600;min-height:48px;padding:0 22px;border-radius:10px;border:0;background:var(--go);color:#fff;margin:10px 8px 0 0}
+button.plain{background:transparent;color:var(--ink);border:1px solid var(--line)}
+button:disabled{opacity:.4}
+ul{list-style:none;padding:0;margin:8px 0 0}
+li::before{content:"○ ";color:var(--soft)}
+li.ok::before{content:"✓ ";color:var(--ok);font-weight:700}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;font:15px/1.5 ui-monospace,Menlo,monospace;margin:8px 0 0}
+</style>
+</head>
+<body>
+<main>
+<h1>Piano connection check</h1>
+<p class="soft">Nothing is recorded or sent. The results stay on this iPad.</p>
+<div id="now"><div id="big" aria-live="polite">–</div>
+<p class="soft" id="from">The last note appears here.</p></div>
+
+<section id="s1">
+  <h2>1. Cable</h2>
+  <p>Connect the piano to the iPad, turn the piano on, then tap Start.</p>
+  <ul><li id="dev">Piano found</li><li id="one">Press any key</li><li id="chord">Press three keys together</li><li id="vel">Press one key softly, then hard</li></ul>
+  <button id="b1">Start cable check</button><button id="x1" class="plain">It doesn't work, skip</button>
+</section>
+
+<section id="s2" class="wait">
+  <h2>2. Microphone</h2>
+  <p>Use the piano's own speakers, no headphones. Tap Start, allow the microphone, then play 8 different single keys around the middle, one per second.</p>
+  <ul><li id="mic">Microphone on</li><li id="heard">Keys heard: <span id="n2">0</span> of 8</li></ul>
+  <button id="b2" disabled>Start microphone check</button><button id="x2" class="plain" disabled>It doesn't work, skip</button>
+</section>
+
+<section id="s3" class="wait">
+  <h2>3. Without the cable</h2>
+  <p>Unplug the cable and play 3 more single keys.</p>
+  <ul><li id="gone">Unplugging noticed</li><li id="alone">Keys heard: <span id="n3">0</span> of 3</li></ul>
+  <button id="x3" class="plain" disabled>It doesn't work, skip</button>
+</section>
+
+<section id="s4" class="wait">
+  <h2>4. Saving</h2>
+  <p>Close the browser app completely (swipe it away), then open this page again.</p>
+  <ul><li id="kept">Results still here after closing</li></ul>
+</section>
+
+<section>
+  <h2>Results</h2>
+  <p>Take a screenshot of this box, or copy the text, and send it back.</p>
+  <pre id="out"></pre>
+  <button id="copy">Copy results</button><button id="reset" class="plain">Start over</button>
+</section>
+</main>
+<script>
+{
+const $ = id => document.getElementById(id);
+const KEY = 'piano-check-v1';
+const NAMES = ['Do','Do#','Re','Re#','Mi','Fa','Fa#','Sol','Sol#','La','La#','Si'];
+const name = m => NAMES[m % 12] + ' ' + (Math.floor(m / 12) - 1);
+const blank = () => ({device:'', cable:'not run', keys:0, chord:0, soft:0, loud:0, low:0, high:0,
+  mic:'not run', pairs:[], heard2:0, unplug:'not seen', heard3:0, step:1, status:{}, opened:0});
+
+let store = 'works', r = blank();
+try { r = Object.assign(r, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch { store = 'blocked'; }
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(r)); } catch { store = 'blocked'; } };
+r.opened++;
+const env = {offline: 'not supported', awake: 'wakeLock' in navigator ? 'supported' : 'not supported', rate: ''};
+
+function mark(n, state) { r.status[n] = state; if (r.step === n) r.step = n + 1; show(); }
+const median = a => a.length ? [...a].sort((x, y) => x - y)[Math.floor(a.length / 2)] : null;
+
+function show() {
+  for (const n of [1,2,3,4]) {
+    const st = r.status[n];
+    $('s' + n).className = st || (n > r.step ? 'wait' : '');
+    for (const b of $('s' + n).querySelectorAll('button')) b.disabled = n !== r.step;
+  }
+  $('dev').classList.toggle('ok', !!r.device);
+  $('dev').textContent = r.device ? 'Piano found: ' + r.device : 'Piano found';
+  $('one').classList.toggle('ok', r.keys > 0);
+  $('chord').classList.toggle('ok', r.chord >= 3);
+  $('vel').classList.toggle('ok', velOk());
+  $('mic').classList.toggle('ok', r.mic === 'on');
+  $('heard').classList.toggle('ok', r.heard2 >= 8);
+  $('n2').textContent = Math.min(8, r.heard2);
+  $('gone').classList.toggle('ok', r.unplug === 'noticed');
+  $('alone').classList.toggle('ok', r.heard3 >= 3);
+  $('n3').textContent = Math.min(3, r.heard3);
+  $('kept').classList.toggle('ok', r.status[4] === 'done');
+  const right = r.pairs.filter(p => p.ok), lag = median(right.map(p => p.ms));
+  $('out').textContent = [
+    'Cable: ' + r.cable + (r.device ? ' (' + r.device + ')' : ''),
+    'Cable keys: ' + r.keys + ', most together: ' + r.chord + ', strength ' + (r.soft || '-') + ' to ' + (r.loud || '-') + ', range ' + (r.low ? name(r.low) + ' to ' + name(r.high) : '-'),
+    'Microphone: ' + r.mic + (env.rate ? ', ' + env.rate + ' Hz' : ''),
+    'Microphone against cable: ' + (r.pairs.length ? right.length + ' of ' + r.pairs.length + ' right, about ' + (lag ?? '-') + ' ms later' : 'not compared'),
+    'Heard without checking: ' + (r.heard2 - r.pairs.length) + ', after unplugging: ' + r.heard3 + ', unplugging ' + r.unplug,
+    'Saving: ' + store + ', page opened ' + r.opened + ' times',
+    'Offline copy: ' + env.offline + ', keep screen awake: ' + env.awake,
+    'Screen: ' + innerWidth + ' x ' + innerHeight,
+    'Browser: ' + navigator.userAgent
+  ].join('\n');
+  save();
+}
+const velOk = () => r.keys > 1 && r.loud - r.soft >= 25;
+function note(m, from) { $('big').textContent = name(m); $('from').textContent = from; }
+
+// Cable
+let access = null, lastKey = null;
+const held = new Set();
+function onMidi(e) {
+  const [s, m, v] = e.data, cmd = s & 0xf0;
+  if (cmd === 0x90 && v > 0) {
+    held.add(m); note(m, 'From the cable');
+    lastKey = {m, t: performance.now(), used: false};
+    r.keys++; r.chord = Math.max(r.chord, held.size);
+    r.soft = r.soft ? Math.min(r.soft, v) : v; r.loud = Math.max(r.loud, v);
+    r.low = r.low ? Math.min(r.low, m) : m; r.high = Math.max(r.high, m);
+    r.cable = 'works';
+    if (r.step === 1 && r.chord >= 3 && velOk()) mark(1, 'done'); else show();
+  } else if (cmd === 0x80 || cmd === 0x90) held.delete(m);
+}
+function listen() {
+  const live = [...access.inputs.values()].filter(i => i.state !== 'disconnected');
+  for (const i of live) i.onmidimessage = onMidi;
+  if (live.length) r.device = live.map(i => i.name || 'unnamed').join(', ');
+  else { held.clear(); if (r.device && r.step >= 2) r.unplug = 'noticed'; }
+  show();
+}
+async function startMidi() {
+  if (!navigator.requestMIDIAccess) { r.cable = 'this browser has no cable support'; mark(1, 'fail'); return; }
+  try {
+    access = await navigator.requestMIDIAccess();
+    if (access.addEventListener) access.addEventListener('statechange', listen); else access.onstatechange = listen;
+    if (r.cable !== 'works') r.cable = 'allowed, no keys yet';
+    listen();
+    setInterval(() => { if ([...access.inputs.values()].filter(i => i.state !== 'disconnected').length !== seen) { seen = access.inputs.size; listen(); } }, 1000);
+  } catch (e) { r.cable = 'refused (' + e.name + ')'; mark(1, 'fail'); }
+}
+let seen = -1;
+$('b1').onclick = startMidi;
+
+// Microphone: finds the pitch of one key at a time (YIN method)
+let ctx = null, an = null, buf = null;
+function pitch(x, rate) {
+  const W = 1100, max = Math.min(Math.floor(rate / 60), x.length - W), min = Math.floor(rate / 2200);
+  const off = x.length - W - max, d = new Float32Array(max + 1);
+  let sum = 0;
+  for (let t = 1; t <= max; t++) {
+    let s = 0;
+    for (let i = off; i < off + W; i++) { const k = x[i] - x[i + t]; s += k * k; }
+    sum += s; d[t] = sum ? s * t / sum : 1;
+  }
+  for (let t = min; t < max; t++) if (d[t] < 0.15) {
+    while (t + 1 < max && d[t + 1] < d[t]) t++;
+    const a = d[t - 1], b = d[t], c = d[t + 1], q = a - 2 * b + c;
+    return rate / (t + (q ? (a - c) / (2 * q) : 0));
+  }
+  return 0;
+}
+let quiet = 0.003, prev = 0, cand = -1, count = 0, current = -1;
+function hear() {
+  requestAnimationFrame(hear);
+  an.getFloatTimeDomainData(buf);
+  let s = 0; const tail = buf.length - 1024;
+  for (let i = tail; i < buf.length; i++) s += buf[i] * buf[i];
+  const level = Math.sqrt(s / 1024);
+  if (level < quiet * 2) { current = -1; quiet = quiet * 0.98 + Math.max(level, 0.0008) * 0.02; prev = level; return; }
+  if (level > prev * 1.6) current = -1;              // a fresh key press
+  prev = level * 0.3 + prev * 0.7;
+  const f = pitch(buf, ctx.sampleRate);
+  if (!f) { count = 0; return; }
+  const m = Math.round(69 + 12 * Math.log2(f / 440));
+  if (m === cand) count++; else { cand = m; count = 1; }
+  if (count >= 2 && m !== current && m >= 30 && m <= 100) { current = m; onHeard(m); }
+}
+function onHeard(m) {
+  const now = performance.now();
+  if (r.step === 2) {
+    if (lastKey && !lastKey.used && now - lastKey.t < 900) {
+      const ok = m === lastKey.m;
+      if (!ok && now - lastKey.t < 250) { current = -1; return; } // may still be settling
+      lastKey.used = true; r.pairs.push({ok, ms: Math.round(now - lastKey.t)});
+    } else if (access && held.size) return;
+    r.heard2++;
+    note(m, 'From the microphone');
+    if (r.heard2 >= 8) mark(2, 'done'); else show();
+  } else if (r.step === 3) {
+    r.heard3++; note(m, 'From the microphone');
+    if (r.heard3 >= 3) mark(3, 'done'); else show();
+  }
+}
+$('b2').onclick = async () => {
+  $('b2').disabled = true;
+  try {
+    ctx = ctx || new (window.AudioContext || window.webkitAudioContext)({latencyHint: 'interactive'});
+    ctx.resume();
+    const stream = await navigator.mediaDevices.getUserMedia({audio: {echoCancellation: false, noiseSuppression: false, autoGainControl: false}});
+    an = ctx.createAnalyser(); an.fftSize = 2048; buf = new Float32Array(2048);
+    ctx.createMediaStreamSource(stream).connect(an);
+    env.rate = ctx.sampleRate; r.mic = 'on'; show(); hear();
+  } catch (e) { r.mic = 'refused (' + (e.name || 'not available') + ')'; mark(2, 'fail'); }
+};
+
+$('x1').onclick = () => { if (r.cable === 'not run') r.cable = 'skipped'; mark(1, 'fail'); };
+$('x2').onclick = () => { if (r.mic === 'not run') r.mic = 'skipped'; mark(2, 'fail'); };
+$('x3').onclick = () => mark(3, 'fail');
+$('copy').onclick = async () => {
+  try { await navigator.clipboard.writeText($('out').textContent); $('copy').textContent = 'Copied'; }
+  catch { getSelection().selectAllChildren($('out')); $('copy').textContent = 'Selected, tap Copy'; }
+};
+$('reset').onclick = () => { try { localStorage.removeItem(KEY); } catch {} location.reload(); };
+
+if (r.step === 4 && r.opened > 1) { r.status[4] = 'done'; r.step = 5; }
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').then(() => { env.offline = 'ready'; show(); }, () => { env.offline = 'failed'; show(); });
+show();
+}
+</script>
+</body>
+</html>
