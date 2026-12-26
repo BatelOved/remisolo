@@ -4,6 +4,7 @@ import { midiOf } from '../core/notation.js';
 
 const n = names => names ? names.split(' ').map(midiOf) : [];
 const explain = (title, text, picture, highlight) => ({ type: 'explain', title, text, ...(picture && { picture }), ...(highlight && { highlight: n(highlight) }) });
+const tied = (...a) => ({ ...explain(...a), music: { R: 'G4h.~ | G4h E4q' }, time: [3, 4] });
 const find = (names, count) => ({ type: 'find', notes: n(names), count });
 const read = (names, count, clef = 'treble') => ({ type: 'read', notes: n(names), count, clef });
 const rhythm = (pattern, tempo, time = [4, 4]) => ({ type: 'rhythm', pattern, tempo, time });
@@ -29,7 +30,7 @@ const course = [
         id: 'l02', title: 'Notes on the page', goal: 'Read {C4}, {D4} and {E4} and know how long to hold them.', newNotes: '',
         steps: [
           explain('Five lines, one idea', 'Music is written on five lines called a staff. Higher on the staff means further right on the keyboard. The curly sign is the treble clef, and it usually belongs to the right hand. {C4} sits on its own little line just below.', 'staff', 'C4 D4 E4'),
-          explain('Long and short', 'A filled note with a stem lasts one beat. A hollow note with a stem lasts two. A hollow note without a stem lasts four. Count evenly from one to four in every bar.', 'note-values'),
+          explain('Long and short', 'A filled note with a stem lasts one beat. A hollow note with a stem lasts two. A hollow note without a stem lasts four. Count evenly from one to four in every bar.', 'rhythm'),
           rhythm('q q h | q q q q | h h | w |', 76),
           read('C4 D4 E4', 10),
           song('au-clair-de-la-lune')
@@ -100,7 +101,7 @@ const course = [
         id: 'l09', title: 'Two staves, one player', goal: 'Read music for both hands.', newNotes: '', newRhythms: ['Rq', 'Rh', 'Rw'],
         steps: [
           explain('The grand staff', 'Piano music joins two staves with a bracket. The top one is for the right hand and the bottom one for the left. {C4} lives between them, which is why it is called middle {C}.', 'grand-staff', 'C3 C4'),
-          explain('Silence counts too', 'A rest is a silence you count, just like a note. There is one for one beat, one for two beats and one for a whole bar. Lift your hand lightly and keep counting.', 'note-values'),
+          explain('Silence counts too', 'A rest is a silence you count, just like a note. There is one for one beat, one for two beats and one for a whole bar. Lift your hand lightly and keep counting.', 'rhythm'),
           play('Question and answer', { R: 'C4q^1 E4q^3 G4h^5 | Rw | G4q^5 E4q^3 C4h^1 | Rw', L: 'Rw | C3q^5 E3q^3 G3h^1 | Rw | G3q^1 E3q^3 C3h^5' }, 72),
           read('C4 E4 G4', 6),
           read('C3 E3 G3', 6, 'bass')
@@ -140,7 +141,7 @@ const course = [
       {
         id: 'l13', title: 'Two familiar tunes', goal: 'Enjoy what you can already do.', newNotes: '', newRhythms: ['h.', 'pickup'],
         steps: [
-          explain('Starting before the bar', 'Some songs begin with a few notes before the first full bar. They lean into the first strong beat. A dot after a note makes it half as long again, so a dotted half note lasts three beats.', 'note-values'),
+          explain('Starting before the bar', 'Some songs begin with a few notes before the first full bar. They lean into the first strong beat. A dot after a note makes it half as long again, so a dotted half note lasts three beats.', 'rhythm'),
           rhythm('h. q | h. q | q q h | w |', 84),
           song('when-the-saints'),
           song('jingle-bells')
@@ -154,7 +155,7 @@ const course = [
       {
         id: 'l14', title: 'Two notes in one beat', goal: 'Play even eighth notes.', newNotes: 'B3', newRhythms: ['e', 'Re'],
         steps: [
-          explain('Eighth notes', 'Two eighth notes share one beat, and a beam often joins them. Say \u201cone and two and\u201d while you tap. The \u201cand\u201d falls exactly halfway.', 'note-values'),
+          explain('Eighth notes', 'Two eighth notes share one beat, and a beam often joins them. Say \u201cone and two and\u201d while you tap. The \u201cand\u201d falls exactly halfway.', 'rhythm'),
           rhythm('q q e e q | e e e e h | q e e q e e | w |', 72),
           find('B3 C4', 4),
           play('Skipping feet', { R: 'E4q^3 E4e^3 E4e^3 G4h^5 | D4q^2 D4e^2 D4e^2 F4h^4 | D4q^2 E4e^3 F4e^4 E4q^3 D4q^2 | C4w^1' }, 72),
@@ -164,7 +165,7 @@ const course = [
       {
         id: 'l15', title: 'Long, short', goal: 'Feel the dotted quarter note.', newNotes: '', newRhythms: ['q.'],
         steps: [
-          explain('The dotted quarter', 'A dotted quarter note lasts a beat and a half, and the eighth note after it slips in just before the next beat. Count \u201cone and two and\u201d: the short note is on the second \u201cand\u201d.', 'note-values'),
+          explain('The dotted quarter', 'A dotted quarter note lasts a beat and a half, and the eighth note after it slips in just before the next beat. Count \u201cone and two and\u201d: the short note is on the second \u201cand\u201d.', 'rhythm'),
           rhythm('q. e h | q. e q q | q q q. e | w |', 76),
           play('The real ending', { R: 'C4q^1 C4q^1 D4q^2 E4q^3 | E4q.^3 D4e^2 D4h^2 | C4q^1 D4q^2 E4q^3 C4q^1 | D4q.^2 C4e^1 C4h^1' }, 76),
           song('ode-to-joy', 'medium')
@@ -175,7 +176,7 @@ const course = [
         steps: [
           explain('One, two, three', 'The numbers after the clef say how many beats fill a bar. In three, the first beat is a little heavier and the next two are light, like a slow waltz step.', 'staff'),
           rhythm('h q | q q q | h e e | h. |', 80, [3, 4]),
-          explain('Tied notes', 'A curved line between two notes of the same height is a tie. Press the key once and hold it for both notes together.', 'note-values', 'G4'),
+          tied('Tied notes', 'A curved line between two notes of the same height is a tie. Press the key once and hold it for both notes together.', 'staff', 'G4'),
           find('G3 A3 B3 C4', 8),
           song('amazing-grace')
         ]
@@ -217,7 +218,7 @@ const course = [
       {
         id: 'l20', title: 'Rolling along', goal: 'Play in 6/8 time.', newNotes: '', newRhythms: ['6/8'],
         steps: [
-          explain('Two big beats', 'In 6/8 there are six eighth notes in a bar, felt as two big beats of three. Think of a boat rocking: one two three, four five six. A dotted quarter note fills one big beat.', 'note-values'),
+          explain('Two big beats', 'In 6/8 there are six eighth notes in a bar, felt as two big beats of three. Think of a boat rocking: one two three, four five six. A dotted quarter note fills one big beat.', 'rhythm'),
           rhythm('q. q. | q e q. | e e e e e e | h. |', 84, [6, 8]),
           play('Rocking', { R: 'C4q^1 D4e^2 E4q.^3 | E4q^3 F4e^4 G4q.^5 | G4q^5 F4e^4 E4q^3 D4e^2 | C4h.^1' }, 84, [6, 8]),
           song('row-your-boat')
@@ -275,8 +276,8 @@ const course = [
       {
         id: 'l25', title: 'Three keys, one sound', goal: 'Play your first chords with the left hand.', newNotes: 'B2', newRhythms: ['chord'],
         steps: [
-          explain('A chord', 'Press {C3}, {E3} and {G3} together with fingers 5, 3 and 1. That is a chord. Drop your hand with a loose wrist so that all three keys land at once.', 'chord', 'C3 E3 G3'),
-          explain('Two close relatives', 'From the {C} chord, keep {C3} and move the other fingers up to {F3} and {A3} for the {F} chord. For the {G} chord with its extra note, play {B2}, {F3} and {G3}. The hand barely travels.', 'chord', 'B2 C3 F3 G3 A3'),
+          explain('A chord', 'Press {C3}, {E3} and {G3} together with fingers 5, 3 and 1. That is a chord. Drop your hand with a loose wrist so that all three keys land at once.', 'keyboard', 'C3 E3 G3'),
+          explain('Two close relatives', 'From the {C} chord, keep {C3} and move the other fingers up to {F3} and {A3} for the {F} chord. For the {G} chord with its extra note, play {B2}, {F3} and {G3}. The hand barely travels.', 'keyboard', 'B2 C3 F3 G3 A3'),
           play('Three shapes', { L: '[C3 E3 G3]w^531 | [C3 F3 A3]w^521 | [B2 F3 G3]w^521 | [C3 E3 G3]w^531' }, 72),
           play('Under a melody', { R: 'E4q^3 E4q^3 F4q^4 G4q^5 | A4h^5 F4h^3 | D4q^1 E4q^2 F4q^3 D4q^1 | C4w^1', L: '[C3 E3 G3]w^531 | [C3 F3 A3]w^521 | [B2 F3 G3]w^521 | [C3 E3 G3]w^531' }, 66)
         ]
@@ -296,7 +297,7 @@ const course = [
           explain('Low, high, high', 'The left hand plays one low note on the first beat and a small chord on the other two. Keep the chords light. The low note carries the music.', 'grand-staff', 'F2 C3 F3'),
           find('F2 Bb2 C3', 8),
           play('One, two, three', { L: 'F2q^5 [C3 F3]q^21 [C3 F3]q^21 | C3q^5 [E3 G3]q^31 [E3 G3]q^31 | Bb2q^5 [D3 F3]q^31 [D3 F3]q^31 | F2q^5 [C3 F3]q^21 [C3 F3]q^21' }, 84, [3, 4]),
-          explain('Long, very short', 'A dotted eighth note takes three quarters of a beat, and a sixteenth note takes the last quarter. You already know this rhythm: it is how everyone sings the word \u201cHappy\u201d.', 'note-values'),
+          explain('Long, very short', 'A dotted eighth note takes three quarters of a beat, and a sixteenth note takes the last quarter. You already know this rhythm: it is how everyone sings the word \u201cHappy\u201d.', 'rhythm'),
           rhythm('e. s q q | h e. s | q q q | h. |', 84, [3, 4]),
           song('happy-birthday', 'medium')
         ]
@@ -304,7 +305,7 @@ const course = [
       {
         id: 'l28', title: 'Broken chords', goal: 'Let chords ripple instead of ring.', newNotes: '',
         steps: [
-          explain('One note at a time', 'Play the notes of a chord one after another and the music starts to flow. Keep the hand shaped around the whole chord, even though only one finger plays.', 'chord', 'C3 E3 G3'),
+          explain('One note at a time', 'Play the notes of a chord one after another and the music starts to flow. Keep the hand shaped around the whole chord, even though only one finger plays.', 'keyboard', 'C3 E3 G3'),
           play('Ripples', { L: 'C3q^5 E3q^3 G3q^1 E3q^3 | C3q^5 F3q^2 A3q^1 F3q^2 | B2q^5 F3q^2 G3q^1 F3q^2 | C3q^5 E3q^3 G3h^1' }, 76),
           play('A melody on top', { R: 'E4h^3 G4h^5 | A4h^5 F4h^3 | D4h^1 F4h^3 | E4w^3', L: 'C3q^5 E3q^3 G3q^1 E3q^3 | C3q^5 F3q^2 A3q^1 F3q^2 | B2q^5 F3q^2 G3q^1 F3q^2 | C3q^5 E3q^3 G3h^1' }, 66),
           song('red-river-valley')
@@ -426,7 +427,7 @@ const course = [
       {
         id: 'l40', title: 'Elise, as Beethoven wrote her', goal: 'Play the whole first section.', newNotes: 'E6', newRhythms: ['3/8', 'Rq.', 'Rs'],
         steps: [
-          explain('The same music, written smaller', 'Beethoven wrote the piece in 3/8. What you played as eighth notes now looks like sixteenth notes, but it sounds the same. The new middle part walks down four steps before the theme comes back.', 'note-values'),
+          explain('The same music, written smaller', 'Beethoven wrote the piece in 3/8. What you played as eighth notes now looks like sixteenth notes, but it sounds the same. The new middle part walks down four steps before the theme comes back.', 'rhythm'),
           play('The middle part', { R: 'E5e.^4 G4s^1 F5s^5 E5s^4 | D5e.^3 F4s^1 E5s^4 D5s^3 | C5e.^2 E4s^1 D5s^3 C5s^2 | B4q.^1', L: 'C3s^5 G3s^2 C4s^1 Rs Re | G2s^5 G3s^2 B3s^1 Rs Re | A2s^5 E3s^2 A3s^1 Rs Re | E2s^5 E3s^1 Re Re' }, 44, [3, 8]),
           song('fur-elise', 'full'),
           tip('You began with three notes. From here, every song in the library is open to you, so follow the ones you love.')

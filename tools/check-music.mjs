@@ -4,7 +4,7 @@ import { parseVersion, parseHand, midiOf } from '../js/core/notation.js';
 import { chooseFingers, reach, chordBars, chordTones } from '../js/music/source/build.js';
 import { make } from '../js/music/source/make.mjs';
 
-const PICTURES = new Set(['posture', 'hand-right', 'hand-left', 'keyboard', 'staff', 'fingers', 'grand-staff', 'note-values', 'chord']);
+const PICTURES = new Set(['posture', 'hand-right', 'hand-left', 'keyboard', 'staff', 'fingers', 'grand-staff', 'rhythm']);
 const LOW = 36, HIGH = 96;
 const NAME = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
 export const noteName = m => NAME[m % 12] + (Math.floor(m / 12) - 1);
