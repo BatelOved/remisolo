@@ -142,12 +142,14 @@ export function start({ music, coach, audio, input, theme, soundProblem }) {
   document.addEventListener('visibilitychange', flush); addEventListener('pagehide', () => coach.flush?.());
   document.addEventListener('gesturestart', e => e.preventDefault());
   // A cable that was used before is looked for again at the first tap, silently.
+  document.addEventListener('pointerup', () => audio.unlock(), { once: true });
   if (coach.settings.cableUsed) document.addEventListener('pointerup', () => { input.connectCable().catch(() => {}); }, { once: true });
-  else document.addEventListener('pointerup', () => audio.unlock(), { once: true });
 
   let place = null; try { place = JSON.parse(sessionStorage.getItem(PLACE)); } catch { /* none */ }
   if (!coach.settings.onboarded) show('welcome', {});
   else if (place && Date.now() - place.at < 45 * 60000 && place.songId && songById.has(place.songId)) show('song', { songId: place.songId, resume: place });
   else show('today', {});
   if (coach.storageProblem) toast(coach.storageProblem.text, 9000);
+  if (soundProblem) dialog(close => [h('h2.d2', 'Some sounds did not arrive'), h('p', 'You can still play and read, but parts of the app will be silent. Check the internet connection and load them again.'),
+    h('div.acts', btn('Load again', () => location.reload(), { kind: 'gold' }), btn('Go on without', () => close(), { kind: 'soft' }))], { label: 'Some sounds did not arrive' });
 }

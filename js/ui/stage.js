@@ -169,7 +169,7 @@ export function createStage(ctx, scope, cfg) {
     if (opts.mode === 'wait') startWait(); else startFlow();
   }
   function startFlow() {
-    player = ctx.audio.createPlayer(version, { tempo: bpm(), hands: opts.otherHand ? others() : [], band: opts.band, click: opts.click, loop: opts.loop, countIn: opts.countIn });
+    player = ctx.audio.createPlayer(version, { tempo: bpm(), hands: opts.otherHand ? others() : [], band: opts.band, click: opts.click, loop: opts.loop, countIn: opts.countIn, loopGap: opts.loop ? version.barLen : 0 });
     const p = player;
     run.defer(() => p.stop());
     let passes = 0;

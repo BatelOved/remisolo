@@ -24,7 +24,7 @@ export function rhythmGame(ctx, scope, { pattern, tempo = 80, time = [4, 4], onD
     if (!demo) ctx.listening.begin(run, { onBackground: stop });
     marks.forEach(m => m.className = ''); reply.textContent = demo ? 'Listen to the rhythm.' : 'Wait for the count, then play.'; reply.className = 'reply';
     fill(action, btn('Stop', stop, { icon: 'stop', kind: 'soft' }));
-    const p = ctx.audio.createPlayer(version, { tempo, hands: demo ? ['R'] : [], band: false, click: true, loop: null, countIn: 1 }), hits = notes.map(() => null);
+    const p = ctx.audio.createPlayer(version, { tempo, hands: demo ? ['R'] : [], band: false, click: demo || ctx.settings.listenWith === 'screen' || ctx.input.status?.source === 'cable', loop: null, countIn: 1 }), hits = notes.map(() => null);   // with the microphone only the count-in clicks, so the app does not hear itself
     run.defer(() => { p.stop(); fill(cue); });
     let extra = 0, last = -1, ended = false;
     const tap = at => {

@@ -102,7 +102,7 @@ export function screen(ctx, el, scope, params) {
     if (!picking) { if (stage.state === 'idle') say('To repeat a part, tap Loop and choose the bars.'); return; }
     if (first == null) { first = b; stageBox.querySelectorAll('.barhit').forEach(x => { x.style.background = Number(x.dataset.bar) === b ? 'rgba(255,194,26,.4)' : ''; }); say('Now tap the last bar. Tap the same bar again to repeat just that one.', 60000); return; }
     const loop = { from: Math.min(first, b), to: Math.max(first, b) };
-    picking = false; first = null; stageBox.classList.remove('picking'); setOpt({ loop }); say(`Looping ${loopText()}. Press Play.`);
+    picking = false; first = null; stageBox.classList.remove('picking'); setOpt({ loop }); say(`Looping ${loopText()}. Press Play.`, 2500);
   }
 
   // ---------- options ----------
@@ -134,5 +134,5 @@ export function screen(ctx, el, scope, params) {
   fill(el, act);
   refresh(); drawDock('idle');
   if (params.demo) scope.timeout(() => stage.demo(), 350);
-  if (params.loop) say(`Looping ${loopText()} at ${opts.tempoPct}%. Press Play.`, 5000);
+  if (params.loop) say(`Looping ${loopText()} at ${opts.tempoPct}%. Press Play.`, 2500);
 }

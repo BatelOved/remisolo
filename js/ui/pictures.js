@@ -24,7 +24,14 @@ function keys(ctx, step, whole) {
   const hi = step.highlight ?? [60], lo = Math.min(...hi, 60), top = Math.max(...hi), one = hi.length === 1;
   let from = lo - (lo % 12); if (one && hi[0] === 60) from = 48;
   const white = whole || top - from > 12 ? 15 : one && hi[0] === 60 ? 14 : top - from === 12 ? 8 : 7, kw = white > 8 ? 44 : 66;
-  return ink(keysArt({ from: Math.max(36, Math.min(from, 96 - (white > 8 ? 24 : 12))), white, kw, kh: 400, up: white > 8 ? 60 : 70, lit: Object.fromEntries(hi.map(m => [m, say(m)])), label: `Piano keys with ${hi.map(say).join(', ')} marked` }), white > 8 ? 135 : 112);
+  const start = Math.max(36, Math.min(from, 96 - (white > 8 ? 24 : 12)));
+  const el = ink(keysArt({ from: start, white, kw, kh: 400, up: white > 8 ? 60 : 70, lit: Object.fromEntries(hi.map(m => [m, say(m)])), label: `Piano keys with ${hi.map(say).join(', ')} marked` }), white > 8 ? 135 : 112);
+  // The picture may run off the edges, but never cut a marked key.
+  const at = m => Math.floor((m - start) / 12) * 7 + [0, 0, 1, 1, 2, 3, 3, 4, 4, 5, 5, 6, 6][(m - start) % 12];
+  const cut = Math.ceil((white > 8 ? 0.35 / 1.35 : 0.12 / 1.12) * white), first = Math.min(...hi.map(at)), last = Math.max(...hi.map(at));
+  if (first >= cut / 2 && last < white - cut / 2) return el;
+  if (last < white - cut) el.style.justifySelf = 'start'; else if (first >= cut) el.style.justifySelf = 'end'; else el.style.width = '100%';
+  return el;
 }
 /** Keys fill the picture from edge to edge on the dark ground. */
 function ink(el, width) { el.dataset.ground = 'ink'; el.style.width = `${width}%`; return el; }
