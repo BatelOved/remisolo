@@ -25,6 +25,7 @@ button{font-family:inherit;font-size:18px;font-weight:600;min-height:48px;paddin
 button.plain{background:transparent;color:var(--ink);border:1px solid var(--line)}
 button:disabled{opacity:.4}
 ul{list-style:none;padding:0;margin:8px 0 0}
+#askname{font-size:26px;font-weight:700}#keys{width:100%;max-width:560px;display:block}#keys .w{fill:#fff;stroke:#8a8f8c}#keys .w.on{fill:var(--go)}#keys .b{fill:#1f2a2e}#keys text{font-size:10px;text-anchor:middle;fill:var(--soft)}
 li::before{content:"○ ";color:var(--soft)}
 li.ok::before{content:"✓ ";color:var(--ok);font-weight:700}
 pre{white-space:pre-wrap;overflow-wrap:anywhere;font:15px/1.5 ui-monospace,Menlo,monospace;margin:8px 0 0}
@@ -47,7 +48,8 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;font:15px/1.5 ui-monospace,Menlo
 
 <section id="s2" class="wait">
   <h2>2. Microphone</h2>
-  <p>Use the piano's own speakers, no headphones. Tap Start, allow the microphone, then play 8 different single keys around the middle, one per second.</p>
+  <p>Use the piano's own speakers, no headphones. Tap Start, allow the microphone, then play each key the page asks for.</p>
+  <div id="ask" hidden><p id="askname"></p><svg id="keys" viewBox="0 0 420 102" role="img" aria-label="The key to play is coloured"></svg><button id="missed" class="plain">I played it, nothing happened</button></div>
   <ul><li id="mic">Microphone on</li><li id="heard">Keys heard: <span id="n2">0</span> of 8</li></ul>
   <button id="b2" disabled>Start microphone check</button><button id="x2" class="plain" disabled>It doesn't work, skip</button>
 </section>
@@ -75,11 +77,11 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;font:15px/1.5 ui-monospace,Menlo
 <script>
 {
 const $ = id => document.getElementById(id);
-const KEY = 'piano-check-v1';
+const KEY = 'piano-check-v2';
 const NAMES = ['Do','Do#','Re','Re#','Mi','Fa','Fa#','Sol','Sol#','La','La#','Si'];
 const name = m => NAMES[m % 12] + ' ' + (Math.floor(m / 12) - 1);
 const blank = () => ({device:'', cable:'not run', keys:0, chord:0, soft:0, loud:0, low:0, high:0,
-  mic:'not run', pairs:[], heard2:0, unplug:'not seen', heard3:0, step:1, status:{}, opened:0});
+  mic:'not run', pairs:[], heard2:0, asked:[], unplug:'not seen', heard3:0, step:1, status:{}, opened:0});
 
 let store = 'works', r = blank();
 try { r = Object.assign(r, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch { store = 'blocked'; }
@@ -94,7 +96,7 @@ function show() {
   for (const n of [1,2,3,4]) {
     const st = r.status[n];
     $('s' + n).className = st || (n > r.step ? 'wait' : '');
-    for (const b of $('s' + n).querySelectorAll('button')) b.disabled = n !== r.step;
+    for (const b of $('s' + n).querySelectorAll('button')) b.disabled = n !== r.step || (b.id === 'b2' && r.mic === 'on' && !!track);
   }
   $('dev').classList.toggle('ok', !!r.device);
   $('dev').textContent = r.device ? 'Piano found: ' + r.device : 'Piano found';
@@ -107,6 +109,7 @@ function show() {
   $('gone').classList.toggle('ok', r.unplug === 'noticed');
   $('alone').classList.toggle('ok', r.heard3 >= 3);
   $('n3').textContent = Math.min(3, r.heard3);
+  drawAsk();
   $('kept').classList.toggle('ok', r.status[4] === 'done');
   const right = r.pairs.filter(p => p.ok), lag = median(right.map(p => p.ms));
   $('out').textContent = [
@@ -115,7 +118,7 @@ function show() {
     'Cable signals: ' + (r.raw || 'nothing received') + ', port ' + (r.port || '-'),
     'Microphone: ' + r.mic + (env.rate ? ', ' + env.rate + ' Hz' : ''),
     'Microphone against cable: ' + (r.pairs.length ? right.length + ' of ' + r.pairs.length + ' right, about ' + (lag ?? '-') + ' ms later' : 'not compared'),
-    'Heard without checking: ' + (r.heard2 - r.pairs.length) + ', after unplugging: ' + r.heard3 + ', unplugging ' + r.unplug,
+    'Asked and heard: ' + (r.asked.map(([a, h]) => name(a) + ' > ' + (h ? name(h) : 'nothing')).join(', ') || '-') + '; after unplugging: ' + r.heard3 + ', unplugging ' + r.unplug,
     'Saving: ' + store + ', page opened ' + r.opened + ' times',
     'Offline copy: ' + env.offline + ', keep screen awake: ' + env.awake,
     'Screen: ' + innerWidth + ' x ' + innerHeight,
@@ -240,38 +243,65 @@ function pitch(x, rate) {
   }
   return 0;
 }
-let quiet = 0.003, prev = 0, cand = -1, count = 0, current = -1;
+// Turns level and pitch readings into key presses. t is in milliseconds.
+function makeTracker() {
+  let quiet = 0.003, prev = 0, cand = -1, count = 0, current = -1, old = -1, hit = -1e9;
+  return (level, readPitch, t) => {
+    if (level < quiet * 2) { current = old = -1; quiet = quiet * 0.98 + Math.max(level, 0.0008) * 0.02; prev = level; return -1; }
+    if (level > prev * 1.6 && t - hit > 180) { old = current; current = -1; count = 0; hit = t; }   // a fresh key press
+    prev = level * 0.3 + prev * 0.7;
+    const f = readPitch();
+    if (!f) { count = 0; return -1; }
+    const m = Math.round(69 + 12 * Math.log2(f / 440));
+    if (m === cand) count++; else { cand = m; count = 1; }
+    if (count < 2 || m === current || m < 30 || m > 100) return -1;
+    if (m === old && t - hit < 130) return -1;       // the previous key may still be ringing
+    current = m; old = -1;
+    return m;
+  };
+}
+// The page asks for one key at a time and notes what it heard for each.
+const ASK = [60, 62, 64, 65, 67, 64, 52, 76];
+let track = null, askedAt = 0;
+const askNow = () => r.step === 2 && track ? ASK[r.asked.length] : undefined;
+function drawAsk() {
+  const m = askNow();
+  $('ask').hidden = m === undefined;
+  if (m === undefined) return;
+  $('askname').textContent = 'Play ' + name(m) + ' (' + (r.asked.length + 1) + ' of ' + ASK.length + ')';
+  const whites = [], blacks = [];
+  for (let k = 48; k <= 83; k++) [1,3,6,8,10].includes(k % 12) ? blacks.push(k) : whites.push(k);
+  $('keys').innerHTML = whites.map((k, i) => `<rect x="${i * 20}" width="19" height="84" rx="2" class="w${k === m ? ' on' : ''}"/>` + (k === 60 ? `<text x="${i * 20 + 9.5}" y="98">middle Do</text>` : '')).join('')
+    + blacks.map(k => `<rect x="${(whites.indexOf(k - 1) + 1) * 20 - 6}" width="12" height="52" rx="2" class="b"/>`).join('');
+}
+function answer(m) {
+  r.asked.push([askNow(), m]); r.heard2 = r.asked.length; askedAt = performance.now();
+  if (r.heard2 >= ASK.length) mark(2, 'done'); else show();
+}
 function hear() {
   requestAnimationFrame(hear);
   an.getFloatTimeDomainData(buf);
-  let s = 0; const tail = buf.length - 1024;
-  for (let i = tail; i < buf.length; i++) s += buf[i] * buf[i];
-  const level = Math.sqrt(s / 1024);
-  if (level < quiet * 2) { current = -1; quiet = quiet * 0.98 + Math.max(level, 0.0008) * 0.02; prev = level; return; }
-  if (level > prev * 1.6) current = -1;              // a fresh key press
-  prev = level * 0.3 + prev * 0.7;
-  const f = pitch(buf, ctx.sampleRate);
-  if (!f) { count = 0; return; }
-  const m = Math.round(69 + 12 * Math.log2(f / 440));
-  if (m === cand) count++; else { cand = m; count = 1; }
-  if (count >= 2 && m !== current && m >= 30 && m <= 100) { current = m; onHeard(m); }
+  let s = 0;
+  for (let i = buf.length - 1024; i < buf.length; i++) s += buf[i] * buf[i];
+  const m = track(Math.sqrt(s / 1024), () => pitch(buf, ctx.sampleRate), performance.now());
+  if (m >= 0) onHeard(m);
 }
 function onHeard(m) {
   const now = performance.now();
   if (r.step === 2) {
+    if (now - askedAt < 350) return;
     if (lastKey && !lastKey.used && now - lastKey.t < 900) {
       const ok = m === lastKey.m;
-      if (!ok && now - lastKey.t < 250) { current = -1; return; } // may still be settling
+      if (!ok && now - lastKey.t < 250) return;      // may still be settling
       lastKey.used = true; r.pairs.push({ok, ms: Math.round(now - lastKey.t)});
-    } else if (access && held.size) return;
-    r.heard2++;
-    note(m, 'From the microphone');
-    if (r.heard2 >= 8) mark(2, 'done'); else show();
+    }
+    note(m, 'From the microphone'); answer(m);
   } else if (r.step === 3) {
     r.heard3++; note(m, 'From the microphone');
     if (r.heard3 >= 3) mark(3, 'done'); else show();
   }
 }
+$('missed').onclick = () => { if (askNow() !== undefined) answer(0); };
 $('b2').onclick = async () => {
   $('b2').disabled = true;
   try {
@@ -280,7 +310,7 @@ $('b2').onclick = async () => {
     const stream = await navigator.mediaDevices.getUserMedia({audio: {echoCancellation: false, noiseSuppression: false, autoGainControl: false}});
     an = ctx.createAnalyser(); an.fftSize = 2048; buf = new Float32Array(2048);
     ctx.createMediaStreamSource(stream).connect(an);
-    env.rate = ctx.sampleRate; r.mic = 'on'; show(); hear();
+    env.rate = ctx.sampleRate; r.mic = 'on'; track = makeTracker(); show(); hear();
   } catch (e) { r.mic = 'refused (' + (e.name || 'not available') + ')'; mark(2, 'fail'); }
 };
 
