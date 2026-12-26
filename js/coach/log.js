@@ -155,9 +155,9 @@ export function cleanNotes(list) {
     return o;
   });
 }
-export function cleanRecording(r) {
+export function cleanRecording(r, fallback = T_MIN) {
   need(r && typeof r === 'object' && str(r.id), 'recording');
-  return { id: r.id, title: str(r.title, 200) ? r.title : 'Recording', date: num(r.date, T_MIN, T_MAX) ? r.date : T_MIN, durationMs: num(r.durationMs, 0, 1e9) ? r.durationMs : 0, notes: cleanNotes(r.notes) };
+  return { id: r.id, title: str(r.title, 200) ? r.title : 'Recording', date: num(r.date, T_MIN, T_MAX) ? r.date : fallback, durationMs: num(r.durationMs, 0, 1e9) ? r.durationMs : 0, notes: cleanNotes(r.notes) };
 }
 export function cleanTake(x) {
   need(x && typeof x === 'object', 'take');
@@ -165,6 +165,9 @@ export function cleanTake(x) {
   for (const k of ['tempo', 'tempoPct', 'durationMs']) if (num(x[k], 0, 1e9)) out[k] = x[k];
   return out;
 }
+
+/** For values from a file: a setting that names a moment or a day that is still to come. */
+export const fromFuture = (k, v, now) => /At$/.test(k) && typeof v === 'number' && v > now + 2 * DAY_MS || k === 'rescueLater' && Date.parse(v) > now + 2 * DAY_MS;
 
 export const DEFAULTS = {
   noteNames: 'solfege', dailyGoalMin: 15, theme: 'auto', sound: true, volume: 80, micOffsetMs: undefined, tuningCents: 0, onboarded: false, name: '', favourites: []
@@ -187,12 +190,14 @@ export function cleanSetting(k, v) {
     case 'volume': need(num(v, 0, 100), k); return v;
     case 'onboarded': case 'sound': case 'lessMotion': case 'cableUsed': need(typeof v === 'boolean', k); return v;
     case 'listenWith': return need(['auto', 'screen'].includes(v), k) && v;
-    case 'backupAt': need(num(v, T_MIN, T_MAX), k); return v;
+    case 'backupAt': case 'checkedAt': need(num(v, T_MIN, T_MAX), k); return v;
     case 'rescueLater': need(isDay(v), k); return v;
     case 'live': return shape(v, k, { mode: x => x === 'flow' || x === 'wait', names: named, band: flag, click: flag, otherHand: flag, fingers: flag, falling: flag, piano: flag, speedUp: flag });
     case 'sheet': return shape(v, k, { size: x => int(x, 0, 3), names: named, fingers: flag });
     case 'name': need(typeof v === 'string', k); return v.slice(0, 60);
     case 'favourites': need(Array.isArray(v), k); return [...new Set(v.filter(x => str(x)))].slice(0, 200);
-    default: need(v !== undefined && (v === null || ['string', 'number', 'boolean', 'object'].includes(typeof v)), k); return plain(v);
+    default:
+      if (/At$/.test(k)) { need(num(v, T_MIN, T_MAX), k); return v; }           // any other moment the app may keep
+      need(v !== undefined && (v === null || ['string', 'number', 'boolean', 'object'].includes(typeof v)), k); return plain(v);
   }
 }

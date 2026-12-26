@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createJudge } from '../js/engine/judge.js';
 import { parseVersion } from '../js/core/notation.js';
+import { songs, warmups } from '../js/music/index.js';
 
 const notes = (R, L, time = [4, 4]) => parseVersion({ id: 't', title: 't', key: 'C', time, tempo: 60, versions: { x: { R, ...(L ? { L } : {}) } } }, 'x').notes;
 const on = (j, midi, q, confidence = 1, source = 'cable') => j.noteOn({ midi, time: q * 1000, confidence, source }, q);
@@ -96,10 +97,39 @@ test('facts: the most useful things first, neighbors merged, only what is certai
   const l = notes(LONG), go = (keys, source = 'cable') => play(l, { keys, source }).facts;
   assert.deepEqual(go(right(l)), []); assert.deepEqual(go([]), []);
   assert.deepEqual(go(right(l).map(([k, q]) => [k === 67 ? 65 : k, q])), [{ type: 'wrong', bars: [0, 1], hand: 'R', expected: 67, played: 65, count: 2 }]);
-  assert.deepEqual(go(right(l).map(([k, q]) => [k, q >= 8 ? q + 0.45 : q])), [{ type: 'late', bars: [2, 3], hand: 'R', expected: null, played: null, count: 7 }]);
+  assert.deepEqual(go(right(l).map(([k, q]) => [k, q >= 8 ? q + 0.45 : q])), [{ type: 'late', bars: [2, 3], hand: 'R', expected: null, played: null, count: 7, ms: 300 }]);
   assert.deepEqual(go(right(l).filter(([, q]) => q < 4 || q > 5.5)), [{ type: 'missed', bars: [1, 1], hand: 'R', expected: null, played: null, count: 2 }]);
   assert.deepEqual(go([...right(l), [72, 3.5]]), [{ type: 'extra', bars: [0, 0], hand: null, expected: null, played: 72, count: 1 }]);
   assert.deepEqual(go(right(l).map(([k, q]) => [q < 4 ? k + 1 : k, q])), [{ type: 'wrong', bars: [0, 0], hand: 'R', expected: null, played: null, count: 4 }]);
   assert.deepEqual(go(right(l).slice(1), 'mic'), [], 'one miss by microphone may be the microphone'); assert.deepEqual(go(right(l).map(([k, q], i) => [i === 3 ? k - 12 : k, q]), 'mic'), []);
   assert.ok(go(right(l).filter((_, i) => i % 2).map(([k, q], i) => [i % 3 ? k : k + 1, q])).length <= 3);
+});
+test('facts: an octave slip has its own name, by cable only', () => {
+  const l = notes(LONG), go = (f, source = 'cable') => play(l, { keys: right(l).map(f), source }).facts;
+  assert.deepEqual(go(([k, q]) => [q < 4 ? k - 12 : k, q]), [{ type: 'octave', bars: [0, 0], hand: 'R', expected: 64, played: 52, count: 4, up: false }]);
+  assert.equal(go(([k, q]) => [q < 4 ? k + 12 : k, q])[0].up, true); assert.equal(go(([k, q]) => [q < 4 ? k + 24 : k, q])[0].type, 'wrong');
+  assert.deepEqual(go(([k, q]) => [q < 4 ? k - 12 : k, q], 'mic'), []);
+  // The right hand an octave low comes closer to the left hand's notes, yet stays its own mistake.
+  const two = notes('C5q D5q E5q F5q | G5w |', 'C4q E4q C4q E4q | C4w |'), keys = two.map(n => [n.hand === 'R' ? n.midi - 12 : n.midi, n.start + (n.hand === 'R' ? 0 : 0.03)]);
+  const slips = play(two, { keys: keys.filter(([m, q]) => q !== 0) }).facts.filter(f => f.type === 'octave'); assert.equal(slips.length, 1); assert.equal(slips[0].hand, 'R');
+});
+test('repeated lateness inside the kind window is marked, told and costs a little', () => {
+  const l = notes(LONG), go = (ms, source = 'cable', from = 0, to = 99) => play(l, { source, keys: l.map(n => [n.midi, n.start + (n.start >= from && n.start < to ? ms / 600 : 0)]) });
+  const r = go(150); assert.deepEqual(r.facts, [{ type: 'late', bars: [0, 3], hand: null, expected: null, played: null, count: 15, ms: 150, whole: true }]);
+  assert.ok(r.perNote.every(n => n.verdict === 'late')); assert.equal(r.pitch, 100); assert.ok(r.timing >= 70 && r.timing < 80, `${r.timing}`); assert.equal(r.stars, 3);
+  assert.equal(go(-150).facts[0].type, 'early'); assert.deepEqual(go(100).facts, []); assert.ok(go(100).perNote.every(n => n.verdict === 'correct'));
+  assert.deepEqual(go(150, 'mic').facts, []); assert.equal(go(230, 'mic').facts[0].whole, true); assert.equal(go(300).facts[0].ms, 300);
+  const part = go(150, 'cable', 4, 8); assert.deepEqual(part.facts, [{ type: 'late', bars: [1, 1], hand: 'R', expected: null, played: null, count: 4, ms: 150 }]);
+  assert.deepEqual(go(150, 'cable', 4, 6).facts, [], 'two late notes are nothing');
+  const chord = notes('[C4 E4 G4]q Rq Rh | D4w |'); assert.deepEqual(play(chord, { keys: chord.map(n => [n.midi, n.start + (n.start ? 0 : 0.25)]) }).facts, [], 'one late chord is one moment');
+});
+test('perfect play is worth 100 in every song and version', () => {
+  for (const s of [...songs, ...warmups]) for (const v of Object.keys(s.versions)) {
+    const x = parseVersion(s, v);
+    for (const source of ['cable', 'mic']) for (const mode of ['flow', 'wait']) {
+      const j = createJudge({ notes: x.notes, tempo: x.tempo, mode, source });
+      for (const n of x.notes) { j.advance(n.start); j.noteOn({ midi: n.midi, time: n.start * 60000 / x.tempo, confidence: 1, source }, n.start); }
+      j.advance(1e6); const r = j.result(); assert.deepEqual([r.score, r.stars, r.facts], [100, 3, []], `${s.id}/${v} ${source} ${mode}`);
+    }
+  }
 });

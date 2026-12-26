@@ -159,7 +159,7 @@ test('a result can be given once by id, and a session ending with a result recor
   assert.equal(c.exportBackup().events.find(e => e.type === 'song').planId, 'p');
 });
 test('backup: a setting, plan or date that makes no sense never gets in, from a file or from storage', async () => {
-  const clock = clockAt('2026-03-02T10:00:00Z'), t = clock.t, bad = [['volume', 'loud'], ['volume', {}], ['volume', 500], ['sound', 'yes'], ['listenWith', 'ears'], ['live', 'fast'], ['sheet', 7], ['lessMotion', 1], ['micOffsetMs', '40'], ['favourites', 'joy'], ['dailyGoalMin', 'many']];
+  const clock = clockAt('2026-03-02T10:00:00Z'), t = clock.t, bad = [['volume', 'loud'], ['volume', {}], ['volume', 500], ['sound', 'yes'], ['listenWith', 'ears'], ['live', 'fast'], ['sheet', 7], ['lessMotion', 1], ['micOffsetMs', '40'], ['favourites', 'joy'], ['dailyGoalMin', 'many'], ['checkedAt', 'soon'], ['checkedAt', 1e300], ['checkedAt', 5], ['backupAt', {}], ['tunedAt', 'x'], ['rescueLater', 'x']];
   for (const [k, v] of bad) {
     const c = await newCoach(clock), before = JSON.stringify(c.settings); await c.importBackup({ app: 'remisolo', kind: 'backup', schema: 1, events: [], kv: [{ k: 'set:' + k, v, t }] }); assert.equal(JSON.stringify(c.settings), before, k);
     const store = memoryStore(); store.data.kv.set('set:' + k, { k: 'set:' + k, v, t }); assert.equal(JSON.stringify((await newCoach(clock, store)).settings), before, `${k} in storage`);
@@ -176,4 +176,11 @@ test('backup: a setting, plan or date that makes no sense never gets in, from a 
 test('storage whose very name throws', async () => {
   const old = Object.getOwnPropertyDescriptor(globalThis, 'indexedDB'); Object.defineProperty(globalThis, 'indexedDB', { configurable: true, get() { throw new DOMException('no', 'SecurityError'); } });
   try { const store = await openStore({ channel: class { constructor() { throw new Error('no'); } } }); assert.equal(store.problem.code, 'blocked'); await fill(store); } finally { if (old) Object.defineProperty(globalThis, 'indexedDB', old); else delete globalThis.indexedDB; }
+});
+test('backup: dates still to come are left out, and settings are counted', async () => {
+  const clock = clockAt('2026-03-02T10:00:00Z'), t = clock.t, later = Date.UTC(2090, 0, 1), c = await newCoach(clock), set = (k, v) => ({ k: 'set:' + k, v, t });
+  const got = await c.importBackup({ app: 'remisolo', kind: 'backup', schema: 1, events: [], kv: [set('checkedAt', later), set('backupAt', later), set('rescueLater', '2090-01-01'), set('theme', 'dark'), set('volume', 40), { k: 'rec:a', v: { id: 'a', title: 'A', date: later, notes: [] }, t }, { k: 'rec:b', v: { id: 'b', title: 'B', date: 'x', notes: [] }, t }] });
+  assert.deepEqual([got.added, got.settings, got.recordings, got.skipped], [0, 2, 2, 3]); assert.equal(c.settings.checkedAt, undefined); assert.equal(c.settings.rescueLater, undefined); assert.equal(c.settings.theme, 'dark');
+  assert.ok(c.recordings.list().every(r => r.date === t));
+  const again = await c.importBackup({ app: 'remisolo', kind: 'backup', schema: 1, events: [], kv: [set('checkedAt', t - 5000), set('volume', 40)] }); assert.equal(again.settings, 1); assert.equal(c.settings.checkedAt, t - 5000);
 });

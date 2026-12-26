@@ -1,6 +1,6 @@
 // The coach: remembers all practice, plans the day and describes progress. No page code in here.
 import { MIN, DAY, offsetOf, dayAt, addDays, diffDays, mondayOf, newId } from './time.js';
-import { SCHEMA, DEFAULTS, clean, cleanSetting, cleanNotes, cleanRecording, cleanTake, counts, mergeEvent, mergeKv } from './log.js';
+import { SCHEMA, DEFAULTS, clean, cleanSetting, cleanNotes, cleanRecording, cleanTake, counts, fromFuture, mergeEvent, mergeKv } from './log.js';
 import { createCatalog, digestOf, handsKey, handsList } from './catalog.js';
 import { Skills } from './skills.js';
 import { Calendar, STREAK_MIN, MISSED_DAY_COST } from './calendar.js';
@@ -59,7 +59,7 @@ export async function createCoach({ music = {}, now = () => new Date(), store })
       if (!x || typeof x.k !== 'string' || x.k.length > 200 || !Number.isFinite(x.t)) return null;
       const [area] = x.k.split(':', 1), rest = x.k.slice(area.length + 1);
       if (area === 'set') return { k: x.k, t: x.t, v: cleanSetting(rest, x.v) };
-      if (area === 'rec') { if (x.v === null) return { k: x.k, t: x.t, v: null }; const v = cleanRecording(x.v); return v.id === rest ? { k: x.k, t: x.t, v } : null; }
+      if (area === 'rec') { if (x.v === null) return { k: x.k, t: x.t, v: null }; const v = cleanRecording(x.v, Math.max(+new Date(2020, 0, 2), Math.min(x.t, +now()))); return v.id === rest ? { k: x.k, t: x.t, v } : null; }
       if (area === 'take') return { k: x.k, t: x.t, v: x.v === null ? null : cleanTake(x.v) };
     } catch { /* unreadable: skipped */ }
     return null;
@@ -339,7 +339,7 @@ export async function createCoach({ music = {}, now = () => new Date(), store })
       live?.flush();
       return structuredClone({ app: 'remisolo', kind: 'backup', schema: SCHEMA, exportedAt: +now(), day: today().day, events: [...events.values()], kv: [...kv.values()].filter(x => x.v !== null) });
     },
-    /** Adds what is missing. Throws an Error with a readable message when the file is not usable; then nothing has changed. */
+    /** Adds what is missing. Resolves to { added, updated, settings, recordings, skipped, saved }: how many of each. Throws an Error with a readable message when the file is not usable; then nothing has changed. */
     async importBackup(obj) {
       if (typeof obj === 'string') try { obj = JSON.parse(obj); } catch { throw new Error('This file cannot be read. Please choose a Remisolo backup.'); }
       if (!obj || typeof obj !== 'object' || obj.app !== 'remisolo' || obj.kind !== 'backup' || !Array.isArray(obj.events) || obj.events.length > 500000 || !(obj.kv === undefined || Array.isArray(obj.kv) && obj.kv.length <= 100000)) throw new Error('This is not a Remisolo backup.');
@@ -351,16 +351,18 @@ export async function createCoach({ music = {}, now = () => new Date(), store })
       const pairs = [];
       for (const x of obj.kv ?? []) {
         const c = cleanKv(x); if (!c || c.v === null) { skipped++; continue; }
+        if (c.k.startsWith('set:') && fromFuture(c.k.slice(4), c.v, +now())) { skipped++; continue; }
+        if (c.k.startsWith('rec:')) c.v.date = Math.min(c.v.date, +now());
         c.t = Math.min(c.t, +now());                                                       // a wrong date in a file must not win for ever
         const old = kv.get(c.k);
         if (old && c.k.startsWith('rec:') && old.v === null) c.t = old.t + 1;               // brings back a recording deleted here
-        if (old?.v && /^set:(micOffsetMs|tuningCents)$/.test(c.k)) continue;                // measured on this device
+        if (old?.v && /^set:(micOffsetMs|tuningCents|checkedAt)$/.test(c.k)) continue;                // measured on this device
         pairs.push(c);
       }
       const { fresh, changed: grown, freshKv } = absorb({ events: good, kv: pairs });
       const saved = await save({ events: [...fresh, ...grown], kv: freshKv });
       changed('import');
-      return { added: fresh.length, updated: grown.length, recordings: freshKv.filter(x => x.k.startsWith('rec:')).length, skipped, saved };
+      return { added: fresh.length, updated: grown.length, settings: freshKv.filter(x => x.k.startsWith('set:')).length, recordings: freshKv.filter(x => x.k.startsWith('rec:')).length, skipped, saved };
     },
     /** null, or {code, text} to show the learner. */
     get storageProblem() { return store.problem ?? null; },
