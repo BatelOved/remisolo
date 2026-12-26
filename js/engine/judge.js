@@ -4,6 +4,7 @@
 // Nothing here ever stops or ends a song. Doubt always counts for the learner: 'unsure' never lowers the score.
 const EPS = 1e-6;
 const MASKS = [12, 19, 24];                                // above a struck key these hide inside its sound
+const OVERTONES = [12, 19, 24, 28, 31];
 const SURE = 0.6;                                          // microphone events below this are only a guess
 
 const WINDOWS = {                                          // milliseconds: full marks, still on time, can match at all
@@ -50,7 +51,7 @@ export function createJudge({ notes, tempo = 80, mode = 'flow', source = 'cable'
       const older = same.find(o => o.start < n.start && !o.state && at - o.start < windowQ(w().good) && Math.abs(n.start - at) > windowQ(w().perfect));
       n = older ?? n;
       if (conf < SURE) { n.doubt = true; return []; }                          // plausible, not certain: becomes 'unsure' if nothing better comes
-      return [hit(n, midi, (at - n.start) * msPerQuarter)];
+      n.hitAt = at; return [hit(n, midi, (at - n.start) * msPerQuarter)];
     }
     if (conf < SURE) {
       // Something was struck but not understood. Give the notes due now the benefit of the doubt.
@@ -59,7 +60,7 @@ export function createJudge({ notes, tempo = 80, mode = 'flow', source = 'cable'
     }
     // The microphone can mistake a key for its octave, or hear a ringing key again. That is doubt, not a mistake by the learner.
     if (input === 'mic') {
-      const recent = heads.some(o => o.state && o.state !== 'missed' && o.playedMidi === midi && at - o.start < windowQ(900) && at >= o.start - reach);
+      const recent = heads.some(o => o.hitAt !== undefined && o.midi === midi && at - o.hitAt < windowQ(900));
       const octave = conf < 0.9 && heads.some(o => Math.abs(o.start - at) <= reach && Math.abs(o.midi - midi) === 12);
       if (recent && conf < 0.9) return [];
       if (octave) { for (const o of open) if (!o.state && Math.abs(o.midi - midi) === 12) o.doubt = true; return []; }
@@ -67,6 +68,10 @@ export function createJudge({ notes, tempo = 80, mode = 'flow', source = 'cable'
     const near = open.filter(o => !o.state && !o.heardWrong && Math.abs(o.start - at) <= windowQ(w().good))
       .sort((a, b) => (Math.abs(a.start - at) - Math.abs(b.start - at)) || (Math.abs(a.midi - midi) - Math.abs(b.midi - midi)))[0];
     if (near) { near.heardWrong = true; near.playedMidi = midi; near.deltaMs = Math.round((at - near.start) * msPerQuarter); return [{ noteId: near.id, midi, verdict: 'wrong', deltaMs: near.deltaMs }]; }
+    if (input === 'mic') {                                                     // a ringing key heard twice, or an overtone of a key just played, is not the learner's doing
+      const played = heads.filter(o => o.hitAt !== undefined);
+      if (played.some(o => o.midi === midi && at - o.hitAt < windowQ(900)) || played.some(o => OVERTONES.includes(midi - o.midi) && Math.abs(at - o.hitAt) < windowQ(180))) return [];
+    }
     extras.push({ midi, pos: at });
     return [{ noteId: null, midi, verdict: 'extra', deltaMs: 0 }];
   }
@@ -129,7 +134,7 @@ export function createJudge({ notes, tempo = 80, mode = 'flow', source = 'cable'
     setTempo(bpm) { msPerQuarter = 60000 / bpm; },
     /** Starts a loop pass: forgets the verdicts from `from` up to `to` (quarters), or everything. */
     restart(from = -Infinity, to = Infinity) {
-      for (const n of list) if (n.start >= from - EPS && n.start < to - EPS) Object.assign(n, { state: null, deltaMs: null, playedMidi: null, timing: null, heardWrong: false, doubt: false, firstWrong: undefined, at: undefined });
+      for (const n of list) if (n.start >= from - EPS && n.start < to - EPS) Object.assign(n, { state: null, deltaMs: null, playedMidi: null, timing: null, heardWrong: false, doubt: false, firstWrong: undefined, at: undefined, hitAt: undefined });
       extras = extras.filter(e => e.pos < from || e.pos >= to); pos = from; lastWrong = null;
       step = Math.max(0, steps.findIndex(s => s.notes.some(n => !n.state)));
     },

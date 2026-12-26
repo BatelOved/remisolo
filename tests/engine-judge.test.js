@@ -66,3 +66,7 @@ test('microphone: a key hidden under its lower octave is doubt, not a miss, and 
   const c = createJudge({ notes: notes('C4w |', 'C3w |'), tempo: 60 }); on(c, 48, 0); assert.deepEqual(c.advance(9).map(v => v.verdict), ['missed'], 'the cable knows');
   const w = createJudge({ notes: notes('C4h D4h |', 'C3w |'), mode: 'wait', source: 'mic' }); assert.deepEqual(on(w, 60, 0, 0.2, 'mic'), []); on(w, 48, 0.1, 1, 'mic'); assert.equal(on(w, 60, 0.1, 0.2, 'mic')[0].verdict, 'unsure'); assert.deepEqual(w.waitingFor(), [62]);
 });
+test('microphone: overtones and ringing keys are not counted as stray notes, real ones are', () => {
+  const j = createJudge({ notes: notes('C4h E4h |', 'C3w |'), tempo: 60, source: 'mic' }); on(j, 48, 0, 1, 'mic'); on(j, 60, 0, 1, 'mic'); assert.deepEqual(on(j, 67, 0.02, 0.95, 'mic'), []); assert.deepEqual(on(j, 60, 0.6, 0.95, 'mic'), []);
+  assert.equal(on(j, 66, 0.9, 0.95, 'mic')[0].verdict, 'extra'); assert.equal(on(createJudge({ notes: notes('C4w |'), tempo: 60 }), 67, 0.9)[0].verdict, 'extra');
+});
