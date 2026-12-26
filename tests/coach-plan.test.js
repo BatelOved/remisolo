@@ -164,3 +164,18 @@ test('60 days, everything right: keeps moving and still revisits', async () => {
   const { c, log } = await live({ perfect: true }), late = log.slice(-14).flatMap(x => x.plan);
   assert.deepEqual(c.insights().working, []); assert.ok(late.filter(i => i.kind === 'song').length >= 14); assert.ok(new Set(late.filter(i => i.kind === 'song').map(i => i.target.songId)).size >= 4);
 });
+
+// ---- after the plan ----
+test('tomorrow and keep going: a preview that comes true, three different choices, nothing stored by asking', async () => {
+  const clock = clockAt(START), t0 = clock.t, c = await newCoach(clock), l = learner(music, {});
+  for (let d = 0; d < 20; d++) {
+    clock.set(t0 + d * DAY); for (const i of c.today().plan) l.do(c, clock, i);
+    const before = c.exportBackup().events.length, next = c.tomorrow(), more = c.keepGoing();
+    assert.equal(c.exportBackup().events.length, before); assert.ok(next.title && next.reason); assert.doesNotMatch(next.reason, /yesterday|today|days ago/i); assert.doesNotMatch(next.reason, GUILT);
+    assert.equal(more.length, 3); assert.equal(new Set(more.map(i => i.id)).size, 3); assert.equal(more[2].kind, 'free'); assert.ok(['song', 'notes'].includes(more[0].kind)); assert.notEqual(JSON.stringify(more[0].target), JSON.stringify(more[1].target));
+    if (more[1].kind === 'song') assert.notEqual(more[0].target.songId, more[1].target.songId);
+    clock.set(t0 + (d + 1) * DAY); assert.ok(c.today().plan.some(i => i.title === next.title), `${d}: ${next.title}`);
+  }
+  const f = await newCoach(clockAt(START)); f.toggleFavourite('joy'); f.record({ type: 'song', songId: 'joy', versionId: 'easy', hands: 'R', mode: 'practice' }); f.record({ type: 'song', songId: 'steps', versionId: 'easy', hands: 'R', mode: 'practice' }); f.record({ type: 'song', songId: 'three', versionId: 'easy', hands: 'R', mode: 'practice' });
+  assert.equal(f.keepGoing()[0].target.songId, 'joy'); const empty = await createCoach({ now: clockAt(START).now, store: memoryStore() }); assert.equal(empty.keepGoing().length, 3); assert.ok(empty.tomorrow().title);
+});

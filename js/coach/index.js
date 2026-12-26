@@ -1,5 +1,5 @@
 // The coach: remembers all practice, plans the day and describes progress. No page code in here.
-import { MIN, offsetOf, dayAt, addDays, diffDays, mondayOf, newId } from './time.js';
+import { MIN, DAY, offsetOf, dayAt, addDays, diffDays, mondayOf, newId } from './time.js';
 import { SCHEMA, DEFAULTS, clean, cleanSetting, cleanNotes, cleanRecording, cleanTake, mergeEvent, mergeKv } from './log.js';
 import { createCatalog, digestOf, handsKey, handsList } from './catalog.js';
 import { Skills } from './skills.js';
@@ -85,7 +85,7 @@ export async function createCoach({ music = {}, now = () => new Date(), store })
     if (lastActive && addDays(lastActive.day, 1) === cal && n.at - lastActive.end >= 0 && n.at - lastActive.end <= SITTING) return { ...n, day: lastActive.day };
     return { ...n, day: cal };
   }
-  const settings = () => { const out = { ...DEFAULTS, favourites: [] }; for (const [k, x] of kv) if (k.startsWith('set:')) out[k.slice(4)] = x.v; return out; };
+  const settings = () => { const out = { ...DEFAULTS, favourites: [] }; for (const [k, x] of kv) if (k.startsWith('set:')) out[k.slice(4)] = x.v ?? DEFAULTS[k.slice(4)]; return out; };
 
   // ---- rewards ----
   /** Pays finished weekly goals and new badges, once each. */
@@ -248,14 +248,20 @@ export async function createCoach({ music = {}, now = () => new Date(), store })
     },
     /** The activity to offer after the plan. */
     next() { return planNow(today()).next(); },
+    /** A look ahead for the end of the day: { title, reason, kind }. Nothing is fixed by asking. */
+    tomorrow() { const n = today(), day = addDays(n.day, 1); return planner({ skills, now: n.at + DAY, day, favourites: settings().favourites, todays: [], lastPractised: calendar.ms(n.day) ? n.day : lastDay(n.day) }).preview(); },
+    /** Three plan items to choose from after the plan: something known, something new, free play. */
+    keepGoing() { return planNow(today()).choices(); },
     streakRescue() {
       const r = calendar.streak(today()).rescue;
       if (!r) return null;
       const missedDays = r.days.length, cost = missedDays * MISSED_DAY_COST, points = Math.max(0, calendar.points().balance), canAfford = points >= cost;
       const what = missedDays === 1 ? 'One day' : `${missedDays} days`;
-      return { missedDays, days: r.days, cost, points, canAfford, streak: r.streak,
+      return { missedDays, days: r.days, cost, points, canAfford, streak: r.streak, later: settings().rescueLater === today().day,
         text: canAfford ? `${what} went by without practice. You can cover ${missedDays === 1 ? 'it' : 'them'} with ${cost} points and carry on from ${r.streak}, or start a new streak today. Both are fine.` : `Good to see you. A new streak starts today, and everything you have learned is still yours.` };
     },
+    /** The learner wants to think about it. The offer stays open all day; streakRescue().later is then true, so the page need not ask again. */
+    decideLater() { coach.setSettings({ rescueLater: today().day }); },
     /** Covers the missed days. Only ever call this after the learner said yes. */
     spendPoints() {
       const r = coach.streakRescue();

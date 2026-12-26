@@ -23,6 +23,7 @@ export function createInput({ getSettings = () => ({}), getPlaying = null, env =
 
   const cable = createCable({
     nav, now, every: env.setInterval?.bind(env) ?? setInterval, cancel: env.clearInterval?.bind(env) ?? clearInterval,
+    later: env.setTimeout?.bind(env) ?? setTimeout, cancelLater: env.clearTimeout?.bind(env) ?? clearTimeout,
     onNote: e => emit('note', { ...e, source: 'cable', confidence: 1 }),
     onChange: () => {
       if (cable.device) { if (mic.on || mic.opening) closeMic(); problem = null; }
@@ -75,11 +76,18 @@ export function createInput({ getSettings = () => ({}), getPlaying = null, env =
   doc?.addEventListener?.('visibilitychange', () => { if (doc.hidden) leave(); });
   doc?.addEventListener?.('freeze', leave);
   env.addEventListener?.('pagehide', leave);
+  env.addEventListener?.('focus', () => { if (!hidden()) cable.recheck(); });
 
   const input = {
     get status() { return status; },
     get listening() { return wanted; },
-    connectCable: async () => { const r = await cable.connect(); update(); return r; },
+    /** 'connected' | 'none' | 'unsupported' | 'refused' | 'no-answer'. Call from a tap; every call may be the one that finds the piano. */
+    connectCable: async () => {
+      if (problem === 'no-answer') { problem = null; update(); }
+      const r = await cable.connect();
+      if (r === 'no-answer' && !problem && !mic.on && !mic.opening) problem = r;
+      update(); return r;
+    },
     async startListening({ mic: useMic = true } = {}) {
       if (!useMic) { if (mic.on || mic.opening) closeMic(); wanted = false; update(); return; }
       if (hidden()) return;

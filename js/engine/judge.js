@@ -14,11 +14,11 @@ const WINDOWS = {                                          // milliseconds: full
 };
 
 /**
- * notes: parseVersion().notes, or the part of them being practised (a loop, one hand).
+ * notes: parseVersion().notes, or the part of them being practiced (a loop, one hand).
  * tempo: quarter notes a minute. source: 'cable' | 'mic' | 'screen'. beatOffset: milliseconds to take off every key press.
  */
 export function createJudge({ notes, tempo = 80, mode = 'flow', source = 'cable', beatOffset = 0 }) {
-  const list = notes.map(n => ({ ...n, state: null, deltaMs: null, playedMidi: null, timing: null, heardWrong: false, doubt: false }))
+  const list = notes.map(n => ({ ...n, state: null, deltaMs: null, playedMidi: null, timing: null, heardWrong: false, slip: null, doubt: false }))
     .sort((a, b) => a.start - b.start || a.midi - b.midi);
   // The same key written for both hands at the same moment is one key press.
   const twins = new Map();
@@ -39,8 +39,10 @@ export function createJudge({ notes, tempo = 80, mode = 'flow', source = 'cable'
     return { noteId: n.id, midi, verdict, deltaMs: Math.round(deltaMs) };
   };
 
+  const good = n => ['correct', 'early', 'late'].includes(n.state);
+
   /** The lower key, played right at the same moment, whose sound covers this one. */
-  const under = n => heads.some(o => Math.abs(o.start - n.start) < 1e-3 && MASKS.includes(n.midi - o.midi) && ['correct', 'early', 'late'].includes(o.state));
+  const under = n => heads.some(o => Math.abs(o.start - n.start) < 1e-3 && MASKS.includes(n.midi - o.midi) && good(o));
 
   function flowNote(midi, conf, at) {
     const reach = windowQ(w().match), open = heads.filter(n => (!n.state || n.state === 'missed') && Math.abs(n.start - at) <= reach + EPS);
@@ -67,7 +69,7 @@ export function createJudge({ notes, tempo = 80, mode = 'flow', source = 'cable'
     }
     const near = open.filter(o => !o.state && !o.heardWrong && Math.abs(o.start - at) <= windowQ(w().good))
       .sort((a, b) => (Math.abs(a.start - at) - Math.abs(b.start - at)) || (Math.abs(a.midi - midi) - Math.abs(b.midi - midi)))[0];
-    if (near) { near.heardWrong = true; near.playedMidi = midi; near.deltaMs = Math.round((at - near.start) * msPerQuarter); return [{ noteId: near.id, midi, verdict: 'wrong', deltaMs: near.deltaMs }]; }
+    if (near) { near.heardWrong = true; near.slip = near.playedMidi = midi; near.deltaMs = Math.round((at - near.start) * msPerQuarter); return [{ noteId: near.id, midi, verdict: 'wrong', deltaMs: near.deltaMs }]; }
     if (input === 'mic') {                                                     // a ringing key heard twice, or an overtone of a key just played, is not the learner's doing
       const played = heads.filter(o => o.hitAt !== undefined);
       if (played.some(o => o.midi === midi && at - o.hitAt < windowQ(900)) || played.some(o => OVERTONES.includes(midi - o.midi) && Math.abs(at - o.hitAt) < windowQ(180))) return [];
@@ -94,13 +96,17 @@ export function createJudge({ notes, tempo = 80, mode = 'flow', source = 'cable'
     }
     if (conf < SURE || s.notes.some(o => o.midi === midi)) return [];
     if (input === 'mic' && (steps[step - 1]?.notes.some(o => o.midi === midi) || conf < 0.9 && s.notes.some(o => Math.abs(o.midi - midi) === 12))) return [];
-    // One slip on a step counts once, however many tries it takes; the same key bouncing is ignored.
+    // The same key bouncing is ignored. Looking for the right key costs its note once; from the third different wrong key on, each is a stray.
     if (lastWrong && lastWrong.midi === midi && time - lastWrong.time < 150) return [];
     lastWrong = { midi, time };
     const target = s.notes.filter(o => !o.state).sort((a, b) => Math.abs(a.midi - midi) - Math.abs(b.midi - midi))[0];
-    target.heardWrong = true; target.firstWrong ??= midi;
+    target.heardWrong = true; target.slip ??= midi;
+    if (!(s.tried ??= new Set()).has(midi)) { s.tried.add(midi); if (s.tried.size > 2) extras.push({ midi, pos: s.start }); }
     return [{ noteId: target.id, midi, verdict: 'wrong', deltaMs: 0 }];
   }
+
+  /** The bar a stray key fell into: that of the last written note before it. */
+  const barAt = q => (heads.findLast(n => n.start <= q + EPS) ?? heads[0])?.bar ?? 0;
 
   const judge = {
     noteOn({ midi, time = 0, confidence = 1, source: from }, posQuarters) {
@@ -134,43 +140,82 @@ export function createJudge({ notes, tempo = 80, mode = 'flow', source = 'cable'
     setTempo(bpm) { msPerQuarter = 60000 / bpm; },
     /** Starts a loop pass: forgets the verdicts from `from` up to `to` (quarters), or everything. */
     restart(from = -Infinity, to = Infinity) {
-      for (const n of list) if (n.start >= from - EPS && n.start < to - EPS) Object.assign(n, { state: null, deltaMs: null, playedMidi: null, timing: null, heardWrong: false, doubt: false, firstWrong: undefined, at: undefined, hitAt: undefined });
+      for (const n of list) if (n.start >= from - EPS && n.start < to - EPS) Object.assign(n, { state: null, deltaMs: null, playedMidi: null, timing: null, heardWrong: false, slip: null, doubt: false, at: undefined, hitAt: undefined });
+      for (const s of steps) if (s.start >= from - EPS && s.start < to - EPS) s.tried = null;
       extras = extras.filter(e => e.pos < from || e.pos >= to); pos = from; lastWrong = null;
       step = Math.max(0, steps.findIndex(s => s.notes.some(n => !n.state)));
     },
     result() {
       const value = n => {                                                     // how right the key was, 0 to 1; null when it cannot be judged
-        if (n.state === 'unsure' || !n.state) return null;
+        if (n.state === 'unsure') return null;
+        if (!n.state) return mode === 'wait' ? 0 : null;                       // a song that waits was left before its end
         if (n.state === 'missed') return 0;
         return n.heardWrong ? (mode === 'wait' ? 0.4 : 0.6) : 1;               // corrected after a slip
       };
-      const judged = heads.filter(n => value(n) !== null), hits = judged.filter(n => n.state !== 'missed'), timed = hits.filter(n => n.timing !== null);
       const mean = (a, f) => a.length ? a.reduce((s, x) => s + f(x), 0) / a.length : 0;
-      const settled = heads.filter(n => n.state).length;
-      // Stray keys cost a little, never more than a fifth of the pitch score.
-      const stray = judged.length ? Math.min(0.2, 0.5 * extras.length / Math.max(8, heads.length)) : 0;
-      const pitch = 100 * mean(judged, value) * (1 - stray);
-      const timing = mode === 'wait' ? null : 100 * mean(timed, n => n.timing);
-      const score = timing === null ? pitch : 0.7 * pitch + 0.3 * (hits.length ? timing : 0);
+      // Every stray key costs half a note. Timing counts only for the notes that were played: a song half played cannot earn more than half.
+      const grade = (ns, strays, least) => {
+        const judged = ns.filter(n => value(n) !== null), hits = judged.filter(good), timed = hits.filter(n => n.timing !== null);
+        const cost = strays / 2 / Math.max(least, judged.length), pitch = 100 * Math.max(0, mean(judged, value) - cost), timing = 100 * mean(timed, n => n.timing);
+        return { judged, pitch, timing, score: mode === 'wait' ? pitch : 0.7 * pitch + 0.3 * timing * Math.max(0, (hits.length / Math.max(1, judged.length)) - cost) };
+      };
+      const { pitch, score, ...all } = grade(heads, extras.length, 8), timing = mode === 'wait' ? null : all.timing, settled = heads.filter(n => n.state);
       // A key hidden under its lower octave counts as heard: nobody could tell, and the learner should not lose stars for it.
       // Heard: how much of the song there is an honest verdict for. Silence is not an answer either:
       // a song in which nothing at all was picked up was not heard.
-      const heard = heads.length && hits.length + heads.filter(n => n.heardWrong && n.state === 'missed').length ? 100 * (judged.length + heads.filter(n => n.state === 'unsure' && under(n)).length) / heads.length : 0;
-      const stars = heard < 80 ? 0 : score >= 90 ? 3 : score >= 75 ? 2 : score >= 55 ? 1 : 0;
+      const played = n => good(n) || n.heardWrong, heard = heads.some(n => n.state && played(n)) ? 100 * settled.filter(n => n.state !== 'unsure' || under(n)).length / heads.length : 0;
+      const attempted = heads.filter(n => n.state === 'unsure' || played(n)).length / Math.max(1, heads.length);
+      const stars = heard < 80 || attempted < 0.8 || extras.length > Math.max(2, heads.length * 0.2) ? 0 : score >= 90 ? 3 : score >= 75 ? 2 : score >= 55 ? 1 : 0;
       const bars = [...new Set(list.map(n => n.bar))].sort((a, b) => a - b);
+      const strays = extras.map(e => ({ ...e, bar: barAt(e.pos) }));
       const perBar = bars.map(bar => {
-        const ns = heads.filter(n => n.bar === bar && value(n) !== null);
-        if (!ns.length) return { bar, score: null };
-        const p = 100 * mean(ns, value), t = ns.filter(n => n.timing !== null);
-        return { bar, score: Math.round(mode === 'wait' ? p : 0.7 * p + 0.3 * 100 * mean(t, n => n.timing)) };
+        const g = grade(heads.filter(n => n.bar === bar), strays.filter(e => e.bar === bar).length, 4);
+        return { bar, score: g.judged.length ? Math.round(g.score) : null };
       });
       const weakBars = perBar.filter(b => b.score !== null && b.score < 75).sort((a, b) => a.score - b.score).slice(0, 4).map(b => b.bar).sort((a, b) => a - b);
       return {
-        score: Math.round(score), pitch: Math.round(pitch), timing: timing === null ? null : Math.round(timing), heard: Math.round(heard), stars,
-        perNote: list.map(n => ({ noteId: n.id, midi: n.midi, bar: n.bar, hand: n.hand, verdict: n.state === 'missed' && n.heardWrong ? 'wrong' : n.state ?? 'unplayed', deltaMs: n.deltaMs, playedMidi: n.playedMidi ?? n.firstWrong ?? null })),
-        perBar, weakBars, extras: extras.length, complete: settled === heads.length
+        score: Math.round(score), pitch: Math.round(pitch), timing: timing === null ? null : Math.round(timing), heard: Math.round(heard), stars, attempted: Math.round(100 * attempted),
+        perNote: list.map(n => ({ noteId: n.id, midi: n.midi, bar: n.bar, hand: n.hand, verdict: n.state === 'missed' && n.heardWrong ? 'wrong' : n.state ?? 'unplayed', deltaMs: n.deltaMs, playedMidi: n.playedMidi ?? n.slip ?? null })),
+        perBar, weakBars, extras: extras.length, complete: settled.length === heads.length,
+        facts: heard < 80 ? [] : factsOf(heads, strays, input)
       };
     }
   };
   return judge;
+}
+
+/**
+ * What stood out, at most three things, the most serious first. Data only; the page puts it into words.
+ * { type: 'wrong'|'missed'|'early'|'late'|'extra', bars: [from, to], hand: 'R'|'L'|null, expected: midi|null, played: midi|null, count }
+ * Neighboring bars are merged. null: it was not always the same (hand or key), or it does not apply.
+ */
+function factsOf(heads, strays, source) {
+  const mic = source === 'mic', found = [];
+  for (const n of heads) {
+    const f = { bar: n.bar, hand: n.twins ? null : n.hand, expected: n.midi, played: null };
+    // The microphone can mix up octaves. That is not certain enough to tell the learner.
+    if (n.heardWrong && !(mic && (n.slip - n.midi) % 12 === 0)) found.push({ ...f, type: 'wrong', played: n.slip, weight: n.state === 'missed' ? 1 : 0.5 });
+    else if (n.state === 'missed' && !n.heardWrong) found.push({ ...f, type: 'missed', weight: 0.9 });
+    if (n.state === 'early' || n.state === 'late') found.push({ ...f, type: n.state, played: n.midi, weight: 0.5 });
+  }
+  for (const e of strays) found.push({ type: 'extra', bar: e.bar, hand: null, expected: null, played: e.midi, weight: 0.4 });
+  const same = (a, b) => a === b ? a : null;
+  const merge = (list, near) => {
+    const out = [];
+    for (const f of list) {
+      const g = out.findLast(o => near(o, f));
+      if (!g) { out.push({ type: f.type, bars: f.bars ?? [f.bar, f.bar], hand: f.hand, expected: f.expected, played: f.played, count: f.count ?? 1, weight: f.weight }); continue; }
+      const [a, b] = f.bars ?? [f.bar, f.bar];
+      Object.assign(g, { bars: [Math.min(g.bars[0], a), Math.max(g.bars[1], b)], hand: same(g.hand, f.hand), expected: same(g.expected, f.expected), played: same(g.played, f.played), count: g.count + (f.count ?? 1), weight: g.weight + f.weight });
+    }
+    return out;
+  };
+  const touches = (o, f) => { const [a, b] = f.bars ?? [f.bar, f.bar]; return a - o.bars[1] <= 1 && o.bars[0] - b <= 1; };
+  const of = type => found.filter(f => f.type === type).sort((a, b) => a.bar - b.bar);
+  // The same mix-up is one fact. Many different ones in one place are one fact as well.
+  let wrong = merge(of('wrong'), (o, f) => touches(o, f) && o.expected === f.expected && o.played === f.played);
+  for (const f of [...wrong]) { const near = wrong.filter(o => touches(o, f)); if (near.length > 2) wrong = [...wrong.filter(o => !near.includes(o)), ...merge(near, () => true)].sort((a, b) => a.bars[0] - b.bars[0]); }
+  return [...wrong, ...['missed', 'early', 'late', 'extra'].flatMap(t => merge(of(t), touches))]
+    .filter(f => !mic || f.count > 1 || f.type === 'wrong')                   // a single miss or late key by microphone may be the microphone's
+    .sort((a, b) => b.weight - a.weight || a.bars[0] - b.bars[0]).slice(0, 3).map(({ weight: _, ...f }) => f);
 }

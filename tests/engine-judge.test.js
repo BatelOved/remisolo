@@ -70,3 +70,36 @@ test('microphone: overtones and ringing keys are not counted as stray notes, rea
   const j = createJudge({ notes: notes('C4h E4h |', 'C3w |'), tempo: 60, source: 'mic' }); on(j, 48, 0, 1, 'mic'); on(j, 60, 0, 1, 'mic'); assert.deepEqual(on(j, 67, 0.02, 0.95, 'mic'), []); assert.deepEqual(on(j, 60, 0.6, 0.95, 'mic'), []);
   assert.equal(on(j, 66, 0.9, 0.95, 'mic')[0].verdict, 'extra'); assert.equal(on(createJudge({ notes: notes('C4w |'), tempo: 60 }), 67, 0.9)[0].verdict, 'extra');
 });
+// ---- what the score is worth ----
+const LONG = 'E4q E4q F4q G4q | G4q F4q E4q D4q | C4q C4q D4q E4q | E4q D4q D4h |';
+const play = (list, { mode = 'flow', source = 'cable', keys } = {}) => {
+  const j = createJudge({ notes: list, tempo: 100, mode, source }), all = keys.sort((a, b) => a[1] - b[1]);
+  for (const [m, q] of all) { j.advance(q); j.noteOn({ midi: m, time: q * 600, confidence: 1, source }, q); }
+  j.advance(1e6); return j.result();
+};
+const right = l => l.map(n => [n.midi, n.start + 0.05]), mash = (every, to) => Array.from({ length: Math.ceil(to / every) }, (_, i) => [60, 62, 64, 65, 67].map(m => [m, i * every])).flat();
+test('score: nothing for mashing, a share for a part, fair for an honest beginner', () => {
+  const l = notes(LONG), n = l.length;
+  for (const source of ['cable', 'mic']) {
+    const go = keys => play(l, { source, keys });
+    assert.equal(go(right(l)).score, 100); assert.equal(go([]).score, 0); assert.equal(go(l.map(x => [x.midi + 1, x.start])).score, 0);
+    const m = go(mash(0.33, 16)); assert.ok(m.score <= 10 && m.stars === 0, `${m.score}`);
+    const part = go(right(l).slice(0, 6)); assert.ok(part.score <= 45 && part.stars === 0, `${part.score}`); assert.ok(go(right(l).slice(0, 1)).score <= 10);
+    const wrong = go(right(l).map(([k, q], i) => [i % 4 === 2 ? k + 1 : k, q])); assert.ok(wrong.score >= 73 && wrong.score <= 85 && wrong.stars >= 1, `${wrong.score}`);
+    const touched = go([...right(l), [71, 3.5], [70, 9.5]]); assert.ok(touched.score >= 88 && touched.stars >= 2, `${touched.score}`); assert.ok(n === 15);
+  }
+  const w = play(l, { mode: 'wait', keys: mash(0.33, 40) }); assert.ok(w.score <= 5 && w.stars === 0, `${w.score}`);
+  assert.equal(play(l, { mode: 'wait', keys: right(l) }).stars, 3); assert.ok(play(l, { mode: 'wait', keys: right(l).slice(0, 1) }).score <= 10);
+  const half = play(l, { keys: right(l).filter((_, i) => i % 4 < 2) }); assert.ok(half.perBar[1].score <= 55, 'a bar half played is worth half');
+});
+test('facts: the most useful things first, neighbors merged, only what is certain', () => {
+  const l = notes(LONG), go = (keys, source = 'cable') => play(l, { keys, source }).facts;
+  assert.deepEqual(go(right(l)), []); assert.deepEqual(go([]), []);
+  assert.deepEqual(go(right(l).map(([k, q]) => [k === 67 ? 65 : k, q])), [{ type: 'wrong', bars: [0, 1], hand: 'R', expected: 67, played: 65, count: 2 }]);
+  assert.deepEqual(go(right(l).map(([k, q]) => [k, q >= 8 ? q + 0.45 : q])), [{ type: 'late', bars: [2, 3], hand: 'R', expected: null, played: null, count: 7 }]);
+  assert.deepEqual(go(right(l).filter(([, q]) => q < 4 || q > 5.5)), [{ type: 'missed', bars: [1, 1], hand: 'R', expected: null, played: null, count: 2 }]);
+  assert.deepEqual(go([...right(l), [72, 3.5]]), [{ type: 'extra', bars: [0, 0], hand: null, expected: null, played: 72, count: 1 }]);
+  assert.deepEqual(go(right(l).map(([k, q]) => [q < 4 ? k + 1 : k, q])), [{ type: 'wrong', bars: [0, 0], hand: 'R', expected: null, played: null, count: 4 }]);
+  assert.deepEqual(go(right(l).slice(1), 'mic'), [], 'one miss by microphone may be the microphone'); assert.deepEqual(go(right(l).map(([k, q], i) => [i === 3 ? k - 12 : k, q]), 'mic'), []);
+  assert.ok(go(right(l).filter((_, i) => i % 2).map(([k, q], i) => [i % 3 ? k : k + 1, q])).length <= 3);
+});

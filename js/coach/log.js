@@ -141,8 +141,14 @@ export function cleanTake(x) {
 }
 
 export const DEFAULTS = {
-  noteNames: 'solfege', dailyGoalMin: 15, theme: 'auto', sound: true, volume: 80, micOffsetMs: 0, tuningCents: 0, onboarded: false, name: '', favourites: []
+  noteNames: 'solfege', dailyGoalMin: 15, theme: 'auto', sound: true, volume: 80, micOffsetMs: undefined, tuningCents: 0, onboarded: false, name: '', favourites: []
 };
+const flag = x => typeof x === 'boolean', named = x => flag(x) || str(x, 20);
+/** An object of switches: known fields with a wrong value are left out, unknown ones pass as plain values. */
+function shape(v, k, fields) {
+  need(v && typeof v === 'object' && !Array.isArray(v), k);
+  return Object.fromEntries(Object.entries(plain(v)).filter(([f, x]) => !Object.hasOwn(fields, f) || fields[f](x)));
+}
 /** Checks one setting. Unknown names are allowed for the app's own switches, as simple values only. */
 export function cleanSetting(k, v) {
   need(KEYS.test(k) && !['__proto__', 'constructor', 'prototype'].includes(k), 'setting name');
@@ -150,9 +156,15 @@ export function cleanSetting(k, v) {
     case 'noteNames': return need(v === 'solfege' || v === 'letters', k) && v;
     case 'theme': return need(['light', 'dark', 'auto'].includes(v), k) && v;
     case 'dailyGoalMin': need(num(v, 0, 1440), k); return Math.min(240, Math.max(15, Math.round(v)));
-    case 'micOffsetMs': need(num(v, -5000, 5000), k); return v;
+    case 'micOffsetMs': if (v === undefined || v === null) return null; need(num(v, -5000, 5000), k); return v;   // null: not measured
     case 'tuningCents': need(num(v, -200, 200), k); return v;
-    case 'onboarded': need(typeof v === 'boolean', k); return v;
+    case 'volume': need(num(v, 0, 100), k); return v;
+    case 'onboarded': case 'sound': case 'lessMotion': case 'cableUsed': need(typeof v === 'boolean', k); return v;
+    case 'listenWith': return need(['auto', 'screen'].includes(v), k) && v;
+    case 'backupAt': need(num(v, T_MIN, T_MAX), k); return v;
+    case 'rescueLater': need(isDay(v), k); return v;
+    case 'live': return shape(v, k, { mode: x => x === 'flow' || x === 'wait', names: named, band: flag, click: flag, otherHand: flag, fingers: flag, falling: flag, piano: flag, speedUp: flag });
+    case 'sheet': return shape(v, k, { size: x => int(x, 0, 3), names: named, fingers: flag });
     case 'name': need(typeof v === 'string', k); return v.slice(0, 60);
     case 'favourites': need(Array.isArray(v), k); return [...new Set(v.filter(x => str(x)))].slice(0, 200);
     default: need(v !== undefined && (v === null || ['string', 'number', 'boolean', 'object'].includes(typeof v)), k); return plain(v);

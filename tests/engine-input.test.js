@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createInput } from '../js/engine/index.js';
 import { makeReader } from '../js/engine/cable.js';
 import { tickDelay } from '../js/engine/index.js';
-import { FakePort, fakeWorld, settle } from './engine-fakes.js';
+import { FakePort, FakeTarget, fakeWorld, settle } from './engine-fakes.js';
 
 const make = async (opts, port) => { const w = fakeWorld(opts), input = createInput({ env: w.env }), notes = [], states = []; input.on('note', e => notes.push(e)); input.on('status', s => states.push(s)); if (port) w.access.inputs.set(port.id, port); return { w, input, notes, states }; };
 const short = l => l.map(e => `${e.type}${e.midi}`).join(' ');
@@ -27,6 +27,28 @@ test('cable: virtual ports are ignored, refusal and missing support are told apa
   assert.equal(await input.connectCable(), 'none'); assert.equal(input.status.source, 'none');
   assert.equal(await (await make({ midi: false })).input.connectCable(), 'unsupported');
   assert.equal(await (await make({ midi: 'no' })).input.connectCable(), 'refused');
+});
+test('cable: "Try again" asks anew, for browsers that show a new port only in a fresh answer', async () => {
+  const { w, input, notes } = await make({}), access = () => { const a = new FakeTarget(); a.inputs = new Map(w.access.inputs); return a; }; let asks = 0;
+  w.env.navigator.requestMIDIAccess = () => { asks++; return Promise.resolve(access()); };
+  assert.equal(await input.connectCable(), 'none'); const p = new FakePort('CT-S1'); w.access.inputs.set(p.id, p); w.tick(); assert.equal(input.status.source, 'none', 'the old answer never learns of it');
+  assert.equal(await input.connectCable(), 'connected'); assert.equal(asks, 2); p.send(0x90, 60, 70); assert.equal(short(notes), 'on60');
+  assert.equal(await input.connectCable(), 'connected'); assert.equal(asks, 2, 'a connected piano is left alone'); p.send(0x80, 60, 0); assert.equal(short(notes), 'on60 off60');
+});
+test('cable: no answer within eight seconds is reported, the next tap asks anew, a late answer still works', async () => {
+  const { w, input } = await make({}), timers = [], answers = []; w.env.setTimeout = (f, ms) => { timers.push([f, ms]); return timers.length; }; w.env.clearTimeout = () => {};
+  const x = createInput({ env: w.env }); w.env.navigator.requestMIDIAccess = () => new Promise(r => answers.push(r));
+  const a = x.connectCable(), b = x.connectCable(); await settle(); assert.equal(answers.length, 1, 'two quick taps are one question'); assert.equal(timers[0][1], 8000); timers[0][0]();
+  assert.deepEqual([await a, await b], ['no-answer', 'no-answer']); assert.equal(x.status.problem, 'no-answer');
+  const c = x.connectCable(); await settle(); assert.equal(answers.length, 2); assert.equal(x.status.problem, null);
+  const late = new FakeTarget(); late.inputs = new Map([['c', new FakePort('CT-S1')]]); answers[0](late); await settle(); assert.equal(x.status.source, 'cable'); assert.equal(x.status.problem, null);
+  const empty = new FakeTarget(); empty.inputs = new Map(); answers[1](empty); assert.equal(await c, 'connected'); assert.equal(x.status.source, 'cable'); void input;
+});
+test('cable: coming back to the page looks again only with permission, and never turns into a loop of questions', async () => {
+  const { w, input } = await make({}); let asks = 0, slow = 0; const focus = async () => { w.env.time += 5000; w.env.win.focus.forEach(f => f()); await settle(); };
+  w.env.navigator.requestMIDIAccess = () => { asks++; w.env.time += slow; const a = new FakeTarget(); a.inputs = new Map(w.access.inputs); return Promise.resolve(a); };
+  await focus(); assert.equal(asks, 0, 'never the first question'); await input.connectCable(); await focus(); assert.equal(asks, 2); w.env.win.focus.forEach(f => f()); assert.equal(asks, 2);
+  slow = 2000; await focus(); await focus(); await focus(); assert.equal(asks, 3); w.access.inputs.set('c', new FakePort('CT-S1')); assert.equal(await input.connectCable(), 'connected');
 });
 test('cable: plugging in closes the microphone at once, unplugging brings it back only during an activity', async () => {
   const { w, input, notes, states } = await make({}); await input.connectCable();

@@ -25,10 +25,13 @@ export function bytesOf(e) {
   return Array.from(typeof d === 'object' && d.length === undefined ? Object.values(d) : d, Number).filter(b => b >= 0 && b <= 255);
 }
 
-export function createCable({ nav, now, onNote, onChange, every = setInterval, cancel = clearInterval }) {
-  let access = null, asking = null, timer = 0, signature = '';
+const PATIENCE = 8000;
+
+export function createCable({ nav, now, onNote, onChange, every = setInterval, cancel = clearInterval, later = setTimeout, cancelLater = clearTimeout }) {
+  let access = null, asking = null, timer = 0, signature = '', lastAsk = -1e9, quiet = true, closed = false;
   const hooked = new Map(), held = new Set();                              // hooked keeps the ports, or the browser may drop them
-  const live = () => { try { return access ? [...access.inputs.values()].filter(i => i.state !== 'disconnected' && !VIRTUAL.test(i.name || '')) : []; } catch { return []; } };
+  const pianos = a => { try { return a ? [...a.inputs.values()].filter(i => i.state !== 'disconnected' && !VIRTUAL.test(i.name || '')) : []; } catch { return []; } };
+  const live = () => pianos(access);
   const idOf = i => i.id ?? i.name;
   const letGo = () => { for (const m of held) onNote({ type: 'off', midi: m, velocity: 0, time: now() }); held.clear(); };
 
@@ -55,23 +58,46 @@ export function createCable({ nav, now, onNote, onChange, every = setInterval, c
     const s = ports.map(p => idOf(p)).join('|');
     if (s !== signature) { signature = s; onChange(); }
   }
+  /** Takes an answer into use, unless the one in use already has a piano. */
+  function adopt(a) {
+    if (closed || !a || a === access || access && !pianos(a).length && live().length) return;
+    try { if (access?.removeEventListener) access.removeEventListener('statechange', scan); else if (access) access.onstatechange = null; } catch {}
+    access = a;
+    if (a.addEventListener) a.addEventListener('statechange', scan); else a.onstatechange = scan;
+    if (!timer) timer = every(scan, 1000);                                 // some browsers never announce a plugged cable
+    scan();
+  }
+  /** One request at a time. 'none' means answered. */
+  function ask() {
+    if (asking) return asking;
+    lastAsk = now(); closed = false;
+    let request; try { request = Promise.resolve(nav.requestMIDIAccess()); } catch (e) { request = Promise.reject(e); }
+    const answered = request.then(a => { adopt(a); return 'none'; }, () => 'refused');
+    let clock; const slow = new Promise(r => { clock = later(() => r('no-answer'), PATIENCE); });
+    const mine = asking = Promise.race([answered, slow]).then(r => { cancelLater(clock); if (asking === mine) asking = null; return r; });
+    return mine;
+  }
   return {
     get device() { const p = live(); return p.length ? p.map(i => i.name || 'Piano').join(', ') : null; },
-    /** Asks for permission the first time. Afterwards only looks again. */
+    /**
+     * Asks for the ports. Without a piano every call asks anew: some browsers show a newly plugged cable only in a fresh answer.
+     * An answer that takes longer than eight seconds counts as 'no-answer'; if it comes later it is still used.
+     */
     async connect() {
-      if (!nav?.requestMIDIAccess) return 'unsupported';
-      if (!access) {
-        try { access = await (asking ??= nav.requestMIDIAccess()); } catch { asking = null; return 'refused'; }
-        asking = null;
-        if (!timer) {
-          if (access.addEventListener) access.addEventListener('statechange', scan); else access.onstatechange = scan;
-          timer = every(scan, 1000);                                       // some browsers never announce a plugged cable
-        }
-      } else if (access.inputs) for (const h of hooked.values()) try { Promise.resolve(h.port.open?.()).catch(() => {}); } catch {}
+      if (typeof nav?.requestMIDIAccess !== 'function') return 'unsupported';
+      if (live().length) { for (const h of hooked.values()) try { Promise.resolve(h.port.open?.()).catch(() => {}); } catch {} scan(); return 'connected'; }
+      const answer = await ask();
       scan();
-      return live().length ? 'connected' : 'none';
+      return live().length ? 'connected' : answer;
+    },
+    /** After coming back to the page: looks for a piano again, only when permission was given before and answers come without a question. */
+    async recheck() {
+      if (!access || !quiet || asking || live().length || now() - lastAsk < 3000) return;
+      const begun = now(), answer = await ask();
+      if (answer !== 'none' || now() - begun > 1000) quiet = false;        // that looked like a question to the learner: never again by itself
+      scan();
     },
     scan,
-    close() { cancel(timer); timer = 0; for (const h of hooked.values()) h.off(); hooked.clear(); letGo(); access = null; signature = ''; }
+    close() { closed = true; cancel(timer); timer = 0; for (const h of hooked.values()) h.off(); hooked.clear(); letGo(); access = null; signature = ''; }
   };
 }

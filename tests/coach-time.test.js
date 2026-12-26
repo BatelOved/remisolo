@@ -170,3 +170,13 @@ zt('letting a streak go is remembered, also after reopening, and keeps the point
   assert.equal(again.streakRescue(), null); assert.equal(again.today().points, p);
   practise(again, clock, 15); assert.equal(again.today().streak, 1); assert.equal(again.today().bestStreak, 1);
 });
+zt('"Decide later" keeps the offer open all day, also after practicing and reopening; 49 points are not enough, 50 are', 'UTC', async () => {
+  for (const [minutes, enough] of [[49, false], [50, true]]) {
+    const store = memoryStore(), clock = clockAt('2026-03-02T10:00:00Z'), c = await newCoach(clock, store);
+    practise(c, clock, minutes); clock.set('2026-03-04T09:00:00Z');
+    assert.equal(c.today().points, minutes); const r = c.streakRescue(); assert.equal(r.canAfford, enough); assert.equal(r.later, false);
+    c.decideLater(); assert.equal(c.streakRescue().later, true); await c.flush();
+    clock.set('2026-03-04T22:00:00Z'); const again = await newCoach(clock, memoryStore(store)); assert.equal(again.streakRescue().later, true);
+    assert.equal(again.spendPoints().ok, enough); assert.equal(again.today().points, enough ? 0 : 49); assert.equal(again.today().streak, enough ? 1 : 0);
+  }
+});

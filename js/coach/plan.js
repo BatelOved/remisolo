@@ -110,7 +110,7 @@ export function planner(c) {
     return songItem(f.v, reason, minutes, 'song', false);
   }
 
-  // ---- favourites and refreshers ----
+  // ---- favorites and refreshers ----
   function refreshers(skip = []) {
     const seen = new Set();
     return versionsAll().reverse().filter(v => skills.known(v.songId, v.versionId) && !skip.includes(v.songId) && !seen.has(v.songId) && seen.add(v.songId))
@@ -124,11 +124,11 @@ export function planner(c) {
     return { ...item, refresher: true };
   }
   const rested = item => item && diffDays(songState(item.target).lastDay, day) >= 3 ? item : null;
-  function favourite(skip, minutes) {
+  function favorite(skip, minutes) {
     const own = c.favourites.filter(id => !skip.includes(id) && cat.song.has(id)).map(id => ({ id, last: Math.max(0, ...cat.versionsOf(cat.song.get(id)).map(v => songState(v)?.last ?? 0)) })).filter(x => x.last).sort((a, b) => a.last - b.last)[0];
     if (!own) return null;
     const list = cat.versionsOf(cat.song.get(own.id)), v = list.filter(x => songState(x)).at(-1) ?? list[0];
-    return songItem(v, 'One of your favourites, just for pleasure.', minutes, 'favourite', false);
+    return songItem(v, 'One of your favorites, just for pleasure.', minutes, 'favourite', false);
   }
   function ear(minutes) {
     const st = id => skills.ears.get(id), ok = [...skills.ears.values()].filter(x => x.total && x.right / x.total >= 0.7).length;
@@ -168,7 +168,7 @@ export function planner(c) {
       // On a lesson day the notes that need it get the warm-up, so nothing is forgotten while moving on.
       const warm = l && (slipped().length || dueNotes().length >= 3) ? notes(2, 'warmup') : warmup(2) ?? (l ? notes(2, 'warmup') : null);
       const s = song(6, [], taught), skip = s ? [s.target.songId] : [];
-      const last = (testDue() && away < 5 ? test(2) : null) ?? refresher(skip, 2) ?? (diffDays('2024-01-01', day) % 2 ? ear(2) ?? favourite(skip, 2) : favourite(skip, 2) ?? rested(refresher(skip, 2, true)) ?? ear(2)) ?? refresher(skip, 2, true) ?? free(2);
+      const last = (testDue() && away < 5 ? test(2) : null) ?? refresher(skip, 2) ?? (diffDays('2024-01-01', day) % 2 ? ear(2) ?? favorite(skip, 2) : favorite(skip, 2) ?? rested(refresher(skip, 2, true)) ?? ear(2)) ?? refresher(skip, 2, true) ?? free(2);
       return ids([warm, main, s, last]);
     },
     /** Something good to do next; never empty, and not what was just done. */
@@ -186,12 +186,31 @@ export function planner(c) {
       if (last !== 'lesson' && did.filter(e => e.type === 'lesson').length < 2 && readyForLesson()) options.push(lesson(5));
       if (last !== 'song' || !options.length) options.push(song(6, lately));
       if (!count('ear')) options.push(ear(3));
-      options.push(favourite(lately, 4), refresher(lately, 4, true));
+      options.push(favorite(lately, 4), refresher(lately, 4, true));
       if (!count('notes')) options.push(notes(4, 'extra'));
       options.push(song(6, lately));
       const pick = options.find(o => o && !(o.kind === last && o.kind !== 'song')) ?? free(5, 'extra');
       const { refresher: _, ...item } = pick;
       return { ...item, id: `${day}:extra${did.length}`, slot: 'extra', done: false };
+    },
+    /** What the next practice day will most likely bring. Call it on a planner made for that day. */
+    preview() {
+      const items = this.build(), i = items.find(x => x.kind === 'lesson') ?? items.find(x => x.kind === 'song') ?? items[0];
+      if (!i) return null;
+      // Said a day early: words like "yesterday" would be wrong.
+      const dated = /yesterday|today|days ago|already begun/i.test(i.reason);
+      const reason = !dated ? i.reason : i.kind === 'lesson' ? 'The next step on your path.' : i.kind === 'song' ? 'A little further with the song you are working on.' : 'A short round for the notes that need it most.';
+      return { title: i.title, reason, kind: i.kind };
+    },
+    /** Three ways to go on after the plan: something known and liked, something new, and free play. */
+    choices() {
+      const today = c.todays.filter(e => e.type === 'song').map(e => e.songId), lately = today.slice(-2), all = versionsAll();
+      const lastPlayed = skip => { const v = all.filter(v => songState(v) && !skip.includes(v.songId)).sort((a, b) => songState(b).last - songState(a).last)[0]; return v && songItem(v, 'You know this one already. Play it again, just because.', 4, 'extra', false); };
+      const known = favorite(lately, 4) ?? refresher(lately, 4, true) ?? lastPlayed(lately) ?? favorite([], 4) ?? lastPlayed([]) ?? song(5);
+      const skip = [known?.target.songId, ...today].filter(Boolean), next = c.todays.filter(e => e.type === 'lesson').length < 2 && readyForLesson() ? lesson(5) : null;
+      const f = next ? null : fresh(skip) ?? fresh([known?.target.songId]);
+      const discover = next ?? (f ? songItem(f.v, songState(f.v) ? 'Not finished yet. There is more to discover in it.' : f.unknown ? 'A new song, with a little to discover. Listen to it first.' : 'A new song made of notes you already know.', 6, 'extra', false) : null) ?? ear(3) ?? notes(4, 'extra');
+      return [known ?? notes(4, 'extra'), discover, free(5, 'extra')].map(({ refresher: _, ...i }, n) => ({ ...i, id: `${day}:more${c.todays.length}-${n + 1}`, slot: 'extra', done: false }));
     },
     refreshers: () => [
       ...refreshers().filter(r => r.over >= 0).slice(0, 4).map(r => ({ kind: 'song', title: cat.song.get(r.v.songId).title, reason: `Last played ${when(r.last)}`, target: { ...songTarget(r.v), hands: r.v.hands, tempoPct: 100 } })),

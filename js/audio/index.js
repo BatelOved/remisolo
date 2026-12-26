@@ -117,7 +117,7 @@ export function createAudio({ env = globalThis } = {}) {
   function tick(owner, accent, at) { const src = ctx.createBufferSource(), g = ctx.createGain(); src.buffer = buffers[accent ? 'accent' : 'click']; g.gain.value = LEVEL.click; g.connect(out.master); src.start(at); return start(owner, src, [g], at, Infinity, 0); }
 
   // ---- player
-  function createPlayer(version, { tempo = version.tempo, hands = [], band = false, click = false, loop = null, countIn = 0, loopGap = 0 } = {}) {
+  function createPlayer(version, { tempo = version.tempo, hands = [], band = false, click = false, loop = null, countIn = 0, countInClick = true, loopGap = 0 } = {}) {
     build();
     const { barLen, pickup = 0, length, time } = version, barAt = b => b <= 0 ? 0 : pickup ? pickup + (b - 1) * barLen : b * barLen;
     const from = loop ? barAt(loop.from) : 0, to = loop ? Math.min(length, barAt(loop.to + 1)) : length;
@@ -144,8 +144,8 @@ export function createAudio({ env = globalThis } = {}) {
     const beats = [];                                          // the first beat of the piece may fall before `from` in an upbeat bar
     const firstBeat = Math.ceil((from - countIn * barLen - pickup) / pulse - 1e-6) * pulse + pickup;
     for (let q = firstBeat; q < to + (loop ? loopGap : 0) - 1e-6; q += pulse) beats.push({ q, beat: true, once: q < from - 1e-6, down: isDown(q) });
-    // The count-in is always heard. The metronome goes on only when asked for.
-    for (const b of beats) if (b.q < from - 1e-6 || click) list.push({ q: b.q, dur: 0.1, once: b.once, play: t => tick(owner, b.down, t) });
+    // The count-in is heard unless countInClick is off. The metronome goes on only when asked for.
+    for (const b of beats) if (b.q < from - 1e-6 ? countInClick : click) list.push({ q: b.q, dur: 0.1, once: b.once, play: t => tick(owner, b.down, t) });
     list.sort((a, b) => a.q - b.q);
 
     const fire = (name, x) => { for (const f of [...on[name]]) try { f(x); } catch (e) { env.console?.error?.(e); } };
