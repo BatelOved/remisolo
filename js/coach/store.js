@@ -5,7 +5,7 @@
 import { mergeEvent, mergeKv } from './log.js';
 
 const TEXT = {
-  unsupported: 'This browser cannot save your progress. You can still practise, but this session will be forgotten when you close it.',
+  unsupported: 'This browser cannot save your progress. You can still practice, but this session will be forgotten when you close it.',
   blocked: 'Your progress cannot be saved right now. If private browsing is on, turn it off and reopen Remisolo.',
   full: 'The iPad is out of storage, so new practice is not being saved. Free some space and keep this page open: it will be saved then.',
   failed: 'Saving failed. Keep this page open; Remisolo will try again.',
@@ -30,11 +30,16 @@ const openDb = (idb, name) => new Promise((ok, no) => {
 });
 
 /** Opens the database. Never rejects: if saving is impossible the store works in memory and `problem` says why. */
-export async function openStore({ name = 'remisolo', indexedDB = globalThis.indexedDB, channel = globalThis.BroadcastChannel, timeout = 6000 } = {}) {
+export async function openStore({ name = 'remisolo', timeout = 6000, ...given } = {}) {
+  // In some privacy modes even looking at these throws.
+  const get = key => { try { return globalThis[key]; } catch { return null; } };
+  let refused = false;
+  const indexedDB = 'indexedDB' in given ? given.indexedDB : (() => { try { return globalThis.indexedDB; } catch { refused = true; return null; } })();
+  const channel = 'channel' in given ? given.channel : get('BroadcastChannel');
   const pending = { events: new Map(), kv: new Map() };
   const remote = new Set(), problems = new Set();
   let db = null, dead = null, stuck = false, running = null, loaded = false;
-  const bus = channel ? new channel(name) : null;
+  let bus = null; try { bus = channel ? new channel(name) : null; } catch { /* one tab only, then */ }
   bus?.unref?.();
   if (bus) bus.onmessage = ({ data }) => { if (data && Array.isArray(data.events) && Array.isArray(data.kv)) remote.forEach(f => f(data)); };
 
@@ -115,7 +120,7 @@ export async function openStore({ name = 'remisolo', indexedDB = globalThis.inde
     return true;
   }
 
-  if (!indexedDB) { store.problem = { code: 'unsupported', text: TEXT.unsupported }; return store; }
+  if (!indexedDB) { const code = refused ? 'blocked' : 'unsupported'; store.problem = { code, text: TEXT[code] }; return store; }
   const opening = attach();
   let timer;
   const slow = new Promise(ok => { timer = setTimeout(ok, timeout, 'slow'); });
@@ -123,7 +128,7 @@ export async function openStore({ name = 'remisolo', indexedDB = globalThis.inde
     if (await Promise.race([opening, slow]) === 'slow') {
       stuck = true;
       store.problem = { code: 'blocked', text: TEXT.blocked };
-      // Opened after all: hand over what was saved before, then save what was practised meanwhile.
+      // Opened after all: hand over what was saved before, then save what was practiced meanwhile.
       opening.then(async () => { stuck = false; const data = await readAll(); if (loaded) remote.forEach(f => f(data)); report(null); await store.retry(); }).catch(report);
     }
   } catch (err) { store.problem = err?.name === 'VersionError' ? problemOf(err) : { code: 'blocked', text: TEXT.blocked }; }
@@ -131,7 +136,7 @@ export async function openStore({ name = 'remisolo', indexedDB = globalThis.inde
   return store;
 }
 
-/** Same behaviour without a browser. `from` shares the data of another memory store, like a second tab or a reload. */
+/** Same behavior without a browser. `from` shares the data of another memory store, like a second tab or a reload. */
 export function memoryStore(from) {
   const data = from?.data ?? { events: new Map(), kv: new Map(), open: new Set() };
   const remote = new Set(), problems = new Set();

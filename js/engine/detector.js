@@ -2,11 +2,11 @@
 // in memory while running and nothing else.
 //
 // A strike is found first (onsets.js). The sound after it is then compared with the sound just before it, first over 64 ms
-// and then over longer stretches up to 256 ms, until the recogniser (net.js) is sure enough. Low keys usually need longer.
+// and then over longer stretches up to 256 ms, until the recognizer (net.js) is sure enough. Low keys usually need longer.
 import { makeResampler } from './dsp.js';
 import { createOnsets } from './onsets.js';
 import { look, LENGTHS, RATE, GRID } from './spectrum.js';
-import { recognise } from './net.js';
+import { recognize } from './net.js';
 
 const SURE = [0.95, 0.92, 0.88, 0.8, 0.6];          // needed at each look for any key
 const SURE_DUE = [0.75, 0.6, 0.5, 0.4, 0.25];      // needed for a key that is due now, when no other key fits better
@@ -41,7 +41,7 @@ export function createDetector({ sampleRate, tuningCents = 0 }) {
   };
 
   function judge(o, step, final, events) {
-    look(buf, at(o.at), step, cents, grid); recognise(grid, step, p);
+    look(buf, at(o.at), step, cents, grid); recognize(grid, step, p);
     const now = o.at / RATE; let best = -1;
     const isDue = m => due.includes(m), own = m => { const t = playing.get(m); return t !== undefined && t > now - 0.15; };
     let app = false; for (const t of playing.values()) if (t > now - 0.15) app = true;

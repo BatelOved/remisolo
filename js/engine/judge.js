@@ -27,7 +27,7 @@ export function createJudge({ notes, tempo = 80, mode = 'flow', source = 'cable'
   const steps = []; for (const n of heads) { const s = steps.at(-1); if (s && Math.abs(s.start - n.start) < 1e-3) s.notes.push(n); else steps.push({ start: n.start, notes: [n] }); }
   let msPerQuarter = 60000 / tempo, input = source, pos = -Infinity, step = 0, extras = [], lastWrong = null;
   const w = () => WINDOWS[input] ?? WINDOWS.mic;
-  // At speed the windows of neighbouring notes must not swallow each other, but stay generous.
+  // At speed the windows of neighboring notes must not swallow each other, but stay generous.
   const windowQ = ms => ms / msPerQuarter;
 
   const settle = (n, state, extra = {}) => { Object.assign(n, { state, ...extra }); for (const t of n.twins ?? []) Object.assign(t, { state, ...extra }); };

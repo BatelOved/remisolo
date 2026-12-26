@@ -1,4 +1,4 @@
-// Runs the trained note recogniser: for each of the 61 keys, how likely it was just struck. Pure.
+// Runs the trained note recognizer: for each of the 61 keys, how likely it was just struck. Pure.
 import { MODEL } from './model.js';
 import { GRID, LENGTHS } from './spectrum.js';
 
@@ -16,7 +16,7 @@ const run = (L, x, y, ox = 0, oy = 0, relu = true) => {
 const inp = new Float32Array(2 * T + 8 + NL), ha = new Float32Array(A.rows), h = new Float32Array((KEYS + 1) * H), g = new Float32Array(MODEL.ctx.length * H), last = new Float32Array(C.rows + H), one = new Float32Array(1);
 
 /** grid: output of look(); step: which look. Returns 61 probabilities for keys 36 to 96. */
-export function recognise(grid, step, out = new Float32Array(KEYS)) {
+export function recognize(grid, step, out = new Float32Array(KEYS)) {
   for (let n = 0; n < KEYS; n++) {
     const base = (n + 13) * 4;
     for (let i = 0; i < T; i++) { const p = base + taps[i], ok = p >= 0 && p < GRID; inp[i] = ok ? grid[p] / 128 : 0; inp[T + i] = ok ? grid[GRID + p] / 128 : 0; }

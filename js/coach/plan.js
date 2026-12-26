@@ -75,13 +75,13 @@ export function planner(c) {
     reason ??= other ? `Start with the ${target.hands[0] === 'R' ? 'right' : 'left'} hand alone. The other one can wait.` : target.tempoPct < 100 ? `A slower tempo (${target.tempoPct}%) makes it settle.` : 'Nearly there. Try it at full tempo.';
     return { kind: 'song', slot, title: s.title, reason, minutes, target };
   }
-  const daysOn = st => [...st.days].filter(d => diffDays(d, day) <= 14).length;                 // after four days on one song, something else
+  const daysOn = st => [...st.days].filter(d => diffDays(d, day) <= 14).length;                 // after four days on one song, something else first
   const versionsAll = () => cat.songs.flatMap(s => cat.versionsOf(s));
   const mastered = v => skills.known(v.songId, v.versionId) && (skills.bestScore(v.songId, v.versionId) >= 90 || skills.weakBars(v.songId, v.versionId).length <= Math.max(1, v.bars * 0.15));
   const taught = new Set(cat.lessons.filter(l => skills.lessonDone(l.id)).flatMap(l => (l.steps ?? []).filter(x => x.type === 'song').map(x => `${x.songId}/${x.versionId}`)));
   function current(skip) {
     return versionsAll().map(v => ({ v, st: songState(v) }))
-      .filter(({ v, st }) => st && !skip.includes(v.songId) && !mastered(v) && diffDays(st.lastDay, day) <= 14 && daysOn(st) < 4)
+      .filter(({ v, st }) => st && !skip.includes(v.songId) && !mastered(v) && diffDays(st.lastDay, day) <= 14 && daysOn(st) < 4 && st.days.size % 4)
       .sort((a, b) => b.st.last - a.st.last)[0]?.v ?? null;
   }
   function fresh(skip, extraKnown = []) {

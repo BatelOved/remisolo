@@ -1,5 +1,6 @@
 // Weekly goals and badges. Both reward practice itself, never opening the app.
 import { addDays, diffDays } from './time.js';
+import { counts } from './log.js';
 import { pairOf, say, clefName } from './catalog.js';
 
 /** Chosen once at the start of the week and then stored, so they never change under the learner's hands. */
@@ -8,7 +9,7 @@ export function chooseGoals({ skills, calendar, day, monday }) {
   const before = calendar.practisedDays(addDays(monday, -1)), lastWeek = before.filter(d => d >= addDays(monday, -7)).length;
   const goals = [];
   const days = Math.min(left, Math.max(lastWeek >= 6 ? 6 : 3, Math.min(6, lastWeek + 1)));
-  goals.push({ id: 'days', kind: 'days', title: `Practise 15 minutes on ${days} ${days === 1 ? 'day' : 'days'}`, target: days, bonus: 5 + days, params: {} });
+  goals.push({ id: 'days', kind: 'days', title: `Practice 15 minutes on ${days} ${days === 1 ? 'day' : 'days'}`, target: days, bonus: 5 + days, params: {} });
   const share = Math.min(1, left / 7), scaled = x => Math.max(1, Math.round(x * share));
 
   // The weak spot of the week.
@@ -36,8 +37,8 @@ export function goalProgress(goal, events, calendar, monday) {
     days: () => Array.from({ length: 7 }, (_, i) => addDays(monday, i)).filter(d => calendar.practised(d)).length,
     notes: () => events.reduce((a, e) => a + (e.items ?? []).filter(i => i[2] && (!p.clef || (i[1] === 'b' ? 'bass' : 'treble') === p.clef) && (!p.midi || i[0] === p.midi)).length, 0),
     lessons: () => new Set(events.filter(e => e.type === 'lesson' && e.completed).map(e => e.lessonId)).size,
-    songs: () => new Set(events.filter(e => e.type === 'song' && !e.partial && (!p.among || p.among.includes(e.songId))).map(e => e.songId)).size,
-    song: () => events.some(e => e.type === 'song' && e.songId === p.songId && !e.partial && e.score >= p.score && (e.heard ?? 100) >= 80) ? 1 : 0
+    songs: () => new Set(events.filter(e => e.type === 'song' && !e.partial && counts(e) && (!p.among || p.among.includes(e.songId))).map(e => e.songId)).size,
+    song: () => events.some(e => e.type === 'song' && e.songId === p.songId && !e.partial && counts(e) && e.score >= p.score && (e.heard ?? 100) >= 80) ? 1 : 0
   }[goal.kind];
   return Math.min(goal.target, got ? got() : 0);
 }
@@ -63,7 +64,7 @@ export function facts({ skills, calendar, streak }) {
   const total = skills.catalog.lessons.length, done = skills.catalog.lessons.filter(l => skills.lessonDone(l.id)).length;
   const both = s => skills.catalog.version(skills.catalog.song.get(s.songId), s.versionId)?.hands.length === 2;
   return {
-    songs: new Set(songs.map(s => s.songId)).size, days: days.length, best: streak.best, minutes: calendar.points().minutes,
+    songs: new Set(songs.filter(s => s.played).map(s => s.songId)).size, days: days.length, best: streak.best, minutes: calendar.points().minutes,
     bothHands: songs.some(s => both(s) && s.scores.some(x => x.hands === 'RL' && x.score >= 70)) ? 1 : 0, threeStars: scores.some(s => s.stars === 3) ? 1 : 0,
     known: new Set(songs.filter(s => skills.known(s.songId, s.versionId)).map(s => s.songId)).size,
     notes: skills.pairs().filter(k => skills.steady('n:' + k)).length, reading: Math.max(0, ...skills.reading.map(r => r.level)),

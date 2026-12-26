@@ -1,5 +1,5 @@
 #!/bin/bash
-# Fetches the recorded pianos used to train and measure the note recogniser and decodes them to 48 kHz mono.
+# Fetches the recorded pianos used to train and measure the note recognizer and decodes them to 48 kHz mono.
 # bash fetch-samples.sh <empty folder>   (needs curl, npm and ffmpeg). Nothing fetched here is shipped, except the few notes named in assets/sounds/CREDITS.md.
 # Salamander Grand Piano (Alexander Holm, CC BY 3.0); Fluid R3 (Frank Wen, CC BY 3.0); Musyng Kite and FatBoy (CC BY-SA 3.0); tonejs-instruments piano (public domain sources).
 # Trained on: sal4 sal8 sal12 musyng fatboy bright. Never trained on: fluid egrand nbro sal15.

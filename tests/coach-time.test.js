@@ -148,7 +148,7 @@ zt('missed days cost 50 each, only with consent, and stay marked as covered', 'U
   clock.set('2026-03-09T10:00:00Z');
   assert.equal(c.streakRescue().missedDays, 1);
 });
-zt('the offer still stands after practising on the day of return', 'UTC', async () => {
+zt('the offer still stands after practicing on the day of return', 'UTC', async () => {
   const clock = clockAt('2026-03-02T10:00:00Z'), c = await newCoach(clock);
   day(c, '2026-03-02T10:00:00Z', clock, 45); day(c, '2026-03-04T10:00:00Z', clock);
   assert.equal(c.today().streak, 1); assert.equal(c.streakRescue().canAfford, true);

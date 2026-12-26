@@ -1,4 +1,4 @@
-// What the note recogniser looks at: the sound just after a key strike next to the sound just before it,
+// What the note recognizer looks at: the sound just after a key strike next to the sound just before it,
 // both as loudness on a musical scale (quarter-semitone steps). Pure.
 import { makeFFT, hann } from './dsp.js';
 

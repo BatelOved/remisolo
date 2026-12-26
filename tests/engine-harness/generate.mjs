@@ -1,4 +1,4 @@
-// Writes training examples for the note recogniser. node generate.mjs <samples dir> <out prefix> <first seed> <scenes> <piano,piano,...>
+// Writes training examples for the note recognizer. node generate.mjs <samples dir> <out prefix> <first seed> <scenes> <piano,piano,...>
 import { openSync, writeSync, closeSync } from 'node:fs';
 import { loadPiano, makeRandom, render, damageRandomly } from './scene.js';
 import { randomNotes } from './music.js';

@@ -4,6 +4,7 @@
 // days makes h longer; a mistake makes it short, so the item is back tomorrow.
 import { DAY } from './time.js';
 import { pairKey } from './catalog.js';
+import { counts } from './log.js';
 
 const H_MIN = 0.5, H_MAX = 120;
 const group = { n: 'n', iv: 'iv', rh: 'rh', sk: 'sk' };
@@ -69,14 +70,16 @@ export class Skills {
   }
 
   song(e, t) {
+    if (e.tried === 0) return;                                                               // the song ran, nobody played
     const key = `${e.songId}/${e.versionId}`;
     let s = this.songs.get(key);
-    if (!s) this.songs.set(key, s = { songId: e.songId, versionId: e.versionId, plays: 0, days: new Set(), hands: {}, bars: new Map(), scores: [], last: 0, first: e.day });
+    if (!s) this.songs.set(key, s = { songId: e.songId, versionId: e.versionId, plays: 0, days: new Set(), hands: {}, bars: new Map(), scores: [], played: 0, last: 0, first: e.day });
+    if (counts(e)) s.played++;
     s.plays++; s.days.add(e.day); s.last = Math.max(s.last, t); s.lastDay = e.day;
     if (e.mode === 'practice' || e.score === undefined) return;
     for (const [bar, score] of e.digest?.bars ?? []) { const b = s.bars.get(bar) ?? []; b.push(score); if (b.length > 3) b.shift(); s.bars.set(bar, b); }
     if (e.heard !== undefined && e.heard < 80) return;                                   // too little was heard to judge the piece
-    if (e.partial) return;
+    if (e.partial || !counts(e)) return;
     const h = s.hands[e.hands] ??= { best: 0, bestFull: 0, plays: 0 };
     h.plays++; h.last = e.score; h.tempoPct = e.tempoPct; h.best = Math.max(h.best, e.score);
     if (e.tempoPct >= 85) h.bestFull = Math.max(h.bestFull, e.score);

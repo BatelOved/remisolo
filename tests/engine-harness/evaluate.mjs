@@ -1,5 +1,5 @@
 // Measures the detector on recorded pianos. node evaluate.mjs <samples dir> [quick]
-// Tuned: pianos and damages the recogniser was trained with (other random scenes). Held out: pianos, damages or both it never met.
+// Tuned: pianos and damages the recognizer was trained with (other random scenes). Held out: pianos, damages or both it never met.
 import { loadPiano, makeRandom, render, damage as D, damageRandomly, rms } from './scene.js';
 import { createDetector } from '../../js/engine/detector.js';
 import { runOld } from './old-detector.js';
@@ -56,7 +56,7 @@ if (!only || only === 'chords') for (const [label, shapes] of [['TWO NOTES', [[3
 if (!only || only === 'wrong') for (const [name, ps, dmg, s0] of SETS) {
   // The learner plays the wrong key while another one is expected.
   const res = {};
-  for (const [kind, ds] of [['semitone', [-1, 1]], ['neighbour', [-2, 2]], ['octave', [-12, 12]], ['third/fifth', [-7, -4, 4, 7]]]) {
+  for (const [kind, ds] of [['semitone', [-1, 1]], ['neighbor', [-2, 2]], ['octave', [-12, 12]], ['third/fifth', [-7, -4, 4, 7]]]) {
     let n = 0, fooled = 0, caught = 0, unsure = 0;
     for (let i = 0; i < 40 * per; i++) { const rnd = makeRandom(s0 + 5e5 + i), m = rnd.int(48, 84), due = m + rnd.pick(ds); const t = trial(ps, dmg, s0 + 6e5 + i, [m], { opts: { due: [due] }, ringing: false }); n++; if (t.sure.some(e => e.midi === due)) fooled++; else if (t.right) caught++; else unsure++; }
     res[kind] = `${kind}: caught ${pct(caught, n)} not sure ${pct(unsure, n)} FOOLED ${pct(fooled, n)}`;

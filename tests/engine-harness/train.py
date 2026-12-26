@@ -1,4 +1,4 @@
-# Trains the small note recogniser. python train.py <out weights .json> <minutes> <train prefixes...> -- <validation prefixes...>
+# Trains the small note recognizer. python train.py <out weights .json> <minutes> <train prefixes...> -- <validation prefixes...>
 # Every key is judged by the same weights: what is heard at its own overtones, between them, and at the keys around it.
 import os, sys, json, time, numpy as np, torch
 from torch import nn

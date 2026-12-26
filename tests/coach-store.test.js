@@ -122,7 +122,7 @@ test('backup: damaged and hostile records are left out one by one', async () => 
   assert.equal({}.polluted, undefined); assert.equal(d.settings.theme, 'auto'); assert.equal(d.today().minutes, 20);
 });
 test('merging does not depend on the order', () => {
-  const a = clean({ id: 'a', type: 'active', kind: 'song', t: 1.7e12, day: '2026-03-02', segs: [[1.7e12, 1.7e12 + 5000]] }), b = clean({ ...a, segs: [[1.7e12, 1.7e12 + 9000]] });
+  const a = clean({ id: 'a', type: 'active', kind: 'song', t: 1.7e12, day: '2023-11-14', segs: [[1.7e12, 1.7e12 + 5000]] }), b = clean({ ...a, segs: [[1.7e12, 1.7e12 + 9000]] });
   assert.equal(mergeEvent(a, b).ms, 9000); assert.equal(mergeEvent(b, a).ms, 9000);
 });
 test('damaged records in storage do not stop the app', async () => {
@@ -157,4 +157,23 @@ test('a result can be given once by id, and a session ending with a result recor
   assert.equal(c.exportBackup().events.filter(e => e.type === 'ear').length, 1);
   const s = c.activity.start('song', { planId: 'p' }); clock.add(5000); s.touch(); s.end({ type: 'song', songId: 'steps', versionId: 'easy', hands: 'R', result: perform(music, 'steps', 'easy', { chance: () => 1, rnd: () => 0.5 }) });
   assert.equal(c.exportBackup().events.find(e => e.type === 'song').planId, 'p');
+});
+test('backup: a setting, plan or date that makes no sense never gets in, from a file or from storage', async () => {
+  const clock = clockAt('2026-03-02T10:00:00Z'), t = clock.t, bad = [['volume', 'loud'], ['volume', {}], ['volume', 500], ['sound', 'yes'], ['listenWith', 'ears'], ['live', 'fast'], ['sheet', 7], ['lessMotion', 1], ['micOffsetMs', '40'], ['favourites', 'joy'], ['dailyGoalMin', 'many']];
+  for (const [k, v] of bad) {
+    const c = await newCoach(clock), before = JSON.stringify(c.settings); await c.importBackup({ app: 'remisolo', kind: 'backup', schema: 1, events: [], kv: [{ k: 'set:' + k, v, t }] }); assert.equal(JSON.stringify(c.settings), before, k);
+    const store = memoryStore(); store.data.kv.set('set:' + k, { k: 'set:' + k, v, t }); assert.equal(JSON.stringify((await newCoach(clock, store)).settings), before, `${k} in storage`);
+    assert.throws(() => c.setSettings({ [k]: v }), undefined, k);
+  }
+  const c = await newCoach(clock); assert.deepEqual(c.setSettings({ live: { band: true, mode: 'x', click: 'y', names: 'on' }, sheet: { size: 9, fingers: false } }).live, { band: true, names: 'on' }); assert.deepEqual(c.settings.sheet, { fingers: false });
+  const item = (kind, target, extra) => ({ id: 'a' + Math.random(), kind, title: 'x', minutes: 5, target, ...extra }), plan = items => ({ id: 'plan:2026-03-02', type: 'plan', t, day: '2026-03-02', items });
+  const load = async (...events) => { const d = await newCoach(clock); await d.importBackup({ app: 'remisolo', kind: 'backup', schema: 1, events: [{ id: 'f', type: 'free', t, day: '2026-03-02' }, ...events] }); return d; };
+  const d = await load(plan([item('song', { songId: 'joy', versionId: 'easy', hands: 'both', tempoPct: 'x', loop: { from: 2, to: 900 }, evil: 1 }), item('song', { songId: 'joy', versionId: 'nope' }), item('notes', { count: -3, focus: [{ midi: 'x' }] })])), p = d.today().plan;
+  assert.deepEqual(p.map(i => i.target), [{ songId: 'joy', versionId: 'easy' }, { focus: [] }]); assert.equal((await load(plan([item('dance', {})]))).today().plan.length, 4); assert.equal((await load(plan([item('song', {})]))).today().plan.length, 4);
+  const e = await load({ id: 'x', type: 'free', t, day: '2031-01-01' }, { id: 'y', type: 'reading-test', t: Date.UTC(2090, 0, 1), day: '2090-01-01', level: 5 }, { id: 'z', type: 'active', kind: 'song', t: Date.UTC(2090, 0, 1), day: '2090-01-01', segs: [[Date.UTC(2090, 0, 1), Date.UTC(2090, 0, 1) + 5]] });
+  assert.equal(e.progress().reading.length, 0); assert.ok(e.exportBackup().events.every(x => x.day <= '2026-03-03')); assert.equal(e.settings.micOffsetMs, undefined);
+});
+test('storage whose very name throws', async () => {
+  const old = Object.getOwnPropertyDescriptor(globalThis, 'indexedDB'); Object.defineProperty(globalThis, 'indexedDB', { configurable: true, get() { throw new DOMException('no', 'SecurityError'); } });
+  try { const store = await openStore({ channel: class { constructor() { throw new Error('no'); } } }); assert.equal(store.problem.code, 'blocked'); await fill(store); } finally { if (old) Object.defineProperty(globalThis, 'indexedDB', old); else delete globalThis.indexedDB; }
 });

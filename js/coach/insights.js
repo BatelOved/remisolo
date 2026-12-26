@@ -18,7 +18,7 @@ export function insightsOf({ skills, now, day, refreshers }) {
     const seen = skills.played().filter(k => pairOf(k).clef === clef && enough('n:' + k)).sort((a, b) => pairOf(a).midi - pairOf(b).midi);
     const solid = seen.filter(k => skills.steady('n:' + k) && skills.get('n:' + k).acc >= 0.88), weak = seen.filter(k => skills.get('n:' + k).acc < 0.75).sort((a, b) => skills.get('n:' + a).acc - skills.get('n:' + b).acc).slice(0, 3);
     if (solid.length >= 3) good(80 + solid.length, solid.length === seen.length ? `You read every note you have met in the ${clefName(clef)} reliably, from ${say(pairOf(solid[0]).midi)} to ${say(pairOf(solid.at(-1)).midi)}.` : solid.length > 5 ? `${solid.length} of your ${seen.length} notes in the ${clefName(clef)} are reliable now.` : `In the ${clefName(clef)} you read ${list(solid.map(k => say(pairOf(k).midi)))} reliably.`);
-    if (weak.length) work(100 - 60 * skills.get('n:' + weak[0]).acc, `${list(weak.map(k => say(pairOf(k).midi)))} in the ${clefName(clef)} ${weak.length > 1 ? 'are' : 'is'} not settled yet. A few short rounds will help.`, { kind: 'notes', label: 'Practise these notes', target: { count: 16, clef, focus: weak.map(pairOf) } });
+    if (weak.length) work(100 - 60 * skills.get('n:' + weak[0]).acc, `${list(weak.map(k => say(pairOf(k).midi)))} in the ${clefName(clef)} ${weak.length > 1 ? 'are' : 'is'} not settled yet. A few short rounds will help.`, { kind: 'notes', label: 'Practice these notes', target: { count: 16, clef, focus: weak.map(pairOf) } });
     const slow = seen.filter(k => skills.get('n:' + k).acc >= 0.85 && skills.get('n:' + k).ms > 5000);
     if (!weak.length && slow.length >= 2) work(35, `You read ${list(slow.slice(0, 3).map(k => say(pairOf(k).midi)))} in the ${clefName(clef)} correctly but slowly. Speed comes with seeing them often.`, { kind: 'notes', label: 'Get quicker', target: { count: 20, clef, focus: slow.slice(0, 5).map(pairOf) } });
   }
@@ -53,7 +53,7 @@ export function insightsOf({ skills, now, day, refreshers }) {
   const rate = (prefix, names, lo, make) => { for (const [k, name] of Object.entries(names)) if (many(prefix + k, 20) && acc(prefix + k) < lo) make(k, name, acc(prefix + k)); };
   const withVersion = test => [...skills.songs.values()].sort((a, b) => b.last - a.last).map(s => cat.version(cat.song.get(s.songId), s.versionId)).find(v => v && [...v.rows.values()].some(test));
   rate('rh:', RHYTHM, 0.65, (k, name, a) => { const v = withVersion(r => r.rhythm === k); if (v) work(60 - 40 * a, `${name[0].toUpperCase() + name.slice(1)} are often a little early or late.`, songAction(v, v.hands.length > 1 ? 'R' : v.hands[0], 'Slow it down', { tempoPct: 60, click: true })); });
-  rate('iv:', INTERVAL, 0.72, (k, name, a) => { const v = withVersion(r => String(r.interval) === k); if (v) work(60 - 40 * a, `On the page, ${name} catch you out now and then.`, songAction(v, v.hands.length > 1 ? 'R' : v.hands[0], 'Practise with wait-for-me', { wait: true })); });
+  rate('iv:', INTERVAL, 0.72, (k, name, a) => { const v = withVersion(r => String(r.interval) === k); if (v) work(60 - 40 * a, `On the page, ${name} catch you out now and then.`, songAction(v, v.hands.length > 1 ? 'R' : v.hands[0], 'Practice with wait-for-me', { wait: true })); });
 
   const recent = [...skills.songs.values()].filter(s => cat.song.has(s.songId) && diffDays(s.lastDay, day) <= 21).sort((a, b) => b.last - a.last);
   for (const s of recent.slice(0, 4)) {

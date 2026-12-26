@@ -50,7 +50,7 @@ export function writeBand(version) {
   const beat = 4 / unit, compound = unit === 8 && top % 3 === 0, pulse = compound ? 1.5 : top === 2 && unit === 2 ? 2 : beat, pulses = Math.round(barLen / pulse);
   const add = (q, dur, part, velocity, midi) => { if (q >= -1e-6 && q < length - 1e-6) ev.push({ q, dur: Math.min(dur, length - q), part, velocity, ...(midi === undefined ? {} : { midi }) }); };
 
-  // Strings: held, voice-led. Neighbouring equal chords are tied together for up to two bars.
+  // Strings: held, voice-led. Neighboring equal chords are tied together for up to two bars.
   let prev = null; const held = [];
   for (const c of laid) { const h = held.at(-1); if (h && c.chord && h.name === c.name && h.start + h.dur > c.start - 1e-6 && h.dur + c.dur <= 2 * barLen + 1e-6) h.dur += c.dur; else held.push({ ...c }); }
   for (const h of held) { if (!h.chord) { prev = null; continue; } const v = voice(h.chord, prev); prev = v; v.forEach((m, i) => add(h.start, h.dur, 'strings', i === 0 ? 52 : 46, m)); }

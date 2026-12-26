@@ -48,7 +48,7 @@ export class Calendar {
   missedBetween(from, toDay, when) {
     let n = diffDays(from, toDay) - 1;
     if (n <= 0) return [];
-    // After a long flight the calendar can jump over a day that never happened for the traveller.
+    // After a long flight the calendar can jump over a day that never happened for the traveler.
     const a = this.edge(from, true), to = when();
     if (Math.abs(to.off - a.off) >= 180) n = Math.min(n, Math.max(0, diffDays(from, dayAt(to.at, a.off)) - 1));
     const out = [];
@@ -56,7 +56,7 @@ export class Calendar {
     return out;
   }
 
-  /** now: {day, at, off}. Only practised days add to the number; covered days bridge a gap. */
+  /** now: {day, at, off}. Only practiced days add to the number; covered days bridge a gap. */
   streak(now) {
     const list = this.practisedDays(now.day);
     let run = 0, best = 0, before = 0, gap = null;
@@ -77,7 +77,7 @@ export class Calendar {
   points() {
     if (this.total == null) this.total = [...this.days.keys()].reduce((a, d) => a + this.ms(d), 0);
     const minutes = Math.floor(this.total / MIN), bonus = [...this.bonuses.values()].reduce((a, b) => a + b.points, 0);
-    // A covered day that turns out to have been practised (found in a backup) costs nothing.
+    // A covered day that turns out to have been practiced (found in a backup) costs nothing.
     const spent = [...this.covered].reduce((a, [d, cost]) => a + (this.practised(d) ? 0 : cost), 0);
     return { earned: minutes + bonus, bonus, spent, balance: minutes + bonus - spent, minutes };
   }

@@ -179,3 +179,29 @@ test('tomorrow and keep going: a preview that comes true, three different choice
   const f = await newCoach(clockAt(START)); f.toggleFavourite('joy'); f.record({ type: 'song', songId: 'joy', versionId: 'easy', hands: 'R', mode: 'practice' }); f.record({ type: 'song', songId: 'steps', versionId: 'easy', hands: 'R', mode: 'practice' }); f.record({ type: 'song', songId: 'three', versionId: 'easy', hands: 'R', mode: 'practice' });
   assert.equal(f.keepGoing()[0].target.songId, 'joy'); const empty = await createCoach({ now: clockAt(START).now, store: memoryStore() }); assert.equal(empty.keepGoing().length, 3); assert.ok(empty.tomorrow().title);
 });
+test('a song nobody played earns nothing; half of its notes make it count', async () => {
+  const total = 13, run = async (share, meta = {}) => {                                         // 'three' has 13 notes
+    const clock = clockAt(START), c = await newCoach(clock), won = []; c.on('celebrate', x => won.push(x.id)); let i = 0; const result = perform(music, 'three', 'easy', { chance: () => 1, rnd: () => 0.5 });
+    assert.equal(result.perNote.length, total); for (const p of result.perNote) if (i++ >= share * total) Object.assign(p, { verdict: 'missed', playedMidi: null }); if (!share) Object.assign(result, { heard: 0, score: 0, stars: 0 }); else Object.assign(result, { score: 100 * share, stars: 0 });
+    c.record({ type: 'song', songId: 'three', versionId: 'easy', hands: 'R', mode: 'live', result, ...meta });
+    return { won, songs: c.progress().totals.songsPlayed, goal: c.weekly().find(g => g.id === 'songs').progress, done: c.today().plan.find(x => x.kind === 'song').done, scores: c.progress().scores.three?.length ?? 0, working: c.insights().working.length };
+  };
+  assert.deepEqual(await run(0), { won: [], songs: 0, goal: 0, done: false, scores: 0, working: 0 });
+  assert.deepEqual(await run(0.4), { won: [], songs: 0, goal: 0, done: false, scores: 0, working: 0 });
+  assert.deepEqual(await run(0.5), { won: ['first-song'], songs: 1, goal: 1, done: true, scores: 1, working: 0 });
+  assert.equal((await run(1, { planId: '2026-03-02:notes' })).done, true, 'played inside the lesson of the plan');
+  const c = await newCoach(clockAt(START)); c.today(); c.record({ type: 'notes', items: [] }); assert.equal(c.today().plan.find(i => i.kind === 'notes').done, false);
+});
+test('reading test: opens with taught notes around middle Do, then climbs', async () => {
+  const ask = async (lessons, right) => { const clock = clockAt(START), c = await newCoach(clock); for (const l of lessons) c.record({ type: 'lesson', lessonId: l }); const t = c.readingTest(), seen = []; let q; while ((q = t.next())) { seen.push(q); clock.add(3000); t.answer({ correct: right, ms: 2000 }); } return seen; };
+  for (const lessons of [[], ['l1'], ['l1', 'l2']]) {
+    const up = await ask(lessons, true); assert.ok(up.slice(0, 4).every(q => q.clef === 'treble' && [60, 62, 64, 65, 67].includes(q.midi)), JSON.stringify(up.slice(0, 4))); assert.ok(up.slice(0, 8).every(q => q.clef === 'treble')); assert.ok(up.some(q => q.clef === 'bass') && up.some(q => q.midi > 76), 'climbs');
+    assert.ok((await ask(lessons, false)).every(q => q.clef === 'treble'), 'a beginner in trouble is never shown a clef not taught yet');
+  }
+  assert.ok((await ask(['l1', 'l4'], true)).slice(0, 4).every(q => [60, 62, 64, 48, 50, 52].includes(q.midi)));
+});
+test('a slow learner still meets new songs', async () => {
+  const clock = clockAt(START), t0 = clock.t, c = await newCoach(clock), l = learner(music, { base: 0.45, gain: 0.04, seed: 'a' }), stay = []; let last;
+  for (let d = 0; d < 30; d++) { clock.set(t0 + d * DAY); for (const i of c.today().plan) { if (i.slot === 'song') { if (i.target.songId === last) stay[stay.length - 1]++; else stay.push(1); last = i.target.songId; } l.do(c, clock, i); } }
+  assert.ok(Math.max(...stay) <= 6, String(stay));
+});

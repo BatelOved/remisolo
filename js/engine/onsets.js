@@ -1,5 +1,5 @@
 // Finds key strikes in a 16 kHz signal: sudden growth across many pitch bands at once.
-// Sensitive on purpose. The note recogniser discards strikes that bring no new note.
+// Sensitive on purpose. The note recognizer discards strikes that bring no new note.
 import { makeFFT, hann } from './dsp.js';
 
 const RATE = 16000, SIZE = 512, HOP = 128, BANDS = 32, LAG = 3;

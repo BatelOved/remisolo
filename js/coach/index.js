@@ -1,6 +1,6 @@
 // The coach: remembers all practice, plans the day and describes progress. No page code in here.
 import { MIN, DAY, offsetOf, dayAt, addDays, diffDays, mondayOf, newId } from './time.js';
-import { SCHEMA, DEFAULTS, clean, cleanSetting, cleanNotes, cleanRecording, cleanTake, mergeEvent, mergeKv } from './log.js';
+import { SCHEMA, DEFAULTS, clean, cleanSetting, cleanNotes, cleanRecording, cleanTake, counts, mergeEvent, mergeKv } from './log.js';
 import { createCatalog, digestOf, handsKey, handsList } from './catalog.js';
 import { Skills } from './skills.js';
 import { Calendar, STREAK_MIN, MISSED_DAY_COST } from './calendar.js';
@@ -159,6 +159,11 @@ export async function createCoach({ music = {}, now = () => new Date(), store })
     const res = r.mode === 'practice' ? null : r.result, hands = handsKey(r.hands), v = piece && catalog.version(piece, r.versionId ?? piece.versionOrder?.[0] ?? Object.keys(piece.versions)[0]);
     const out = { mode: r.mode === 'practice' ? 'practice' : 'live', tempoPct: r.tempoPct ?? 100, hands: v && v.hands.length === 1 ? v.hands[0] : hands };
     if (!res) return out;
+    // How much of the whole piece (with these hands) was attempted and heard. In a loop that is only a part of it.
+    const by = res.perNote ?? [], did = by.filter(p => p.noteId != null && ['correct', 'early', 'late', 'wrong'].includes(p.verdict)).length;
+    const whole = Math.max(by.length, v ? [...v.rows.values()].filter(x => out.hands.includes(x.hand)).length : 0);
+    if (by.length) out.tried = Math.round(1000 * did / whole) / 10;
+    if (out.tried === 0) return { ...out, score: res.score ?? undefined, heard: res.heard ?? undefined, stars: 0, partial: true };   // nothing was played: nothing to learn from it
     const digest = digestOf(v, { ...res, handsTogether: out.hands === 'RL' }, r.source ?? res.source);
     const covered = new Set((res.perBar ?? []).map(b => b.bar)).size;
     Object.assign(out, { score: res.score ?? undefined, pitch: res.pitch ?? undefined, timing: res.timing ?? undefined, heard: res.heard ?? undefined, stars: res.stars ?? undefined, digest,
@@ -181,7 +186,7 @@ export async function createCoach({ music = {}, now = () => new Date(), store })
     else e = { ...base, recordingId: r.recordingId };
     if (r.planId === undefined && live?.meta.planId) e.planId = live.meta.planId;
     const [kept] = add(e);
-    if (r.take && r.type === 'song') keepTake(kept, r.take);
+    if (r.take && r.type === 'song' && counts(kept)) keepTake(kept, r.take);
     return { id: kept.id, celebrations: changed(r.type) };
   }
   /** Of each version the first, the best and the latest performance are kept, to listen back to. */
@@ -197,16 +202,22 @@ export async function createCoach({ music = {}, now = () => new Date(), store })
   const lastDay = before => [...byDay].filter(([d, m]) => d < before && [...m.values()].some(e => !Object.hasOwn(NOT_PRACTICE, e.type))).map(([d]) => d).sort().at(-1) ?? null;
   const planNow = n => planner({ skills, now: n.at, day: n.day, favourites: settings().favourites, todays: eventsOf(n.day).filter(e => e.type !== 'active').sort((a, b) => a.t - b.t), lastPractised: lastDay(n.day) });
   function planItems(n) {
-    const exists = i => (!i.target.songId || catalog.song.has(i.target.songId)) && (!i.target.lessonId || catalog.lesson.has(i.target.lessonId)) && (!i.target.warmupId || catalog.warmup.has(i.target.warmupId)) && (!i.target.exerciseId || catalog.ear.has(i.target.exerciseId));
+    const exists = ({ kind, target: t }) => kind === 'song' ? !!catalog.version(catalog.song.get(t.songId), t.versionId) : kind === 'warmup' ? !!catalog.version(catalog.warmup.get(t.warmupId), t.versionId)
+      : kind === 'lesson' ? catalog.lesson.has(t.lessonId) : kind === 'ear' ? catalog.ear.has(t.exerciseId) : true;
     let e = events.get(`plan:${n.day}`);
     if (!e) { [e] = add({ id: `plan:${n.day}`, type: 'plan', t: n.at, day: n.day, items: planNow(n).build() }); }
     const done = eventsOf(n.day), used = new Set();
     return e.items.filter(exists).map(i => {
-      const fits = x => x.type === i.kind && !used.has(x.id) && (x.planId ? x.planId === i.id : (i.kind !== 'song' || x.songId === i.target.songId) && (i.kind !== 'lesson' || x.lessonId === i.target.lessonId));
-      const hit = done.find(x => fits(x) && (i.kind !== 'lesson' || x.completed));
+      const own = { song: 'songId', lesson: 'lessonId', warmup: 'warmupId' }[i.kind], same = x => own && x[own] === i.target[own];
+      // The same song counts wherever it was played, also inside a lesson. Other activities count for their own item, or when started freely.
+      const fits = x => x.type === i.kind && !used.has(x.id) && (x.planId === i.id || same(x) || !x.planId && (!own || i.kind === 'warmup'));
+      const real = x => i.kind === 'lesson' ? x.completed : i.kind === 'song' || i.kind === 'warmup' ? counts(x) : i.kind === 'notes' ? x.items.length > 0 : true;
+      const hit = done.find(x => x.planId === i.id && fits(x) && real(x)) ?? done.find(x => fits(x) && real(x));
       if (hit) used.add(hit.id);
       const spent = done.reduce((a, x) => a + (x.type === 'active' && x.meta.planId === i.id ? x.ms : 0), 0);
-      return { ...structuredClone(i), done: !!hit || spent >= i.minutes * MIN * 0.9 };
+      const v = i.kind === 'song' && catalog.version(catalog.song.get(i.target.songId), i.target.versionId), item = structuredClone(i);
+      if (item.target.loop && (!v || item.target.loop.to >= v.bars)) delete item.target.loop;
+      return { ...item, done: !!hit || spent >= i.minutes * MIN * 0.9 };
     });
   }
   function weekly(n = today()) {
@@ -282,7 +293,7 @@ export async function createCoach({ music = {}, now = () => new Date(), store })
     readingTest() {
       const last = skills.reading.at(-1);
       return readingTest({
-        clock: () => +now(), start: last ? Math.max(8, last.level - 10) : 12, seed: `${today().day}${skills.reading.length}`,
+        clock: () => +now(), start: last ? Math.max(8, last.level - 10) : 12, seed: `${today().day}${skills.reading.length}`, known: new Set(skills.pairs()),
         onFinish(level, compact) {
           const r = record({ type: 'reading-test', level, compact });
           return { level, change: last ? level - last.level : null, enough: true, right: compact.filter(a => a[2]).length, asked: compact.length, id: r.id, celebrations: r.celebrations };
@@ -335,7 +346,7 @@ export async function createCoach({ music = {}, now = () => new Date(), store })
       if (!(Number.isInteger(obj.schema) && obj.schema >= 1)) throw new Error('This is not a Remisolo backup.');
       if (obj.schema > SCHEMA) throw new Error('This backup comes from a newer Remisolo. Reload the app and try again.');
       let skipped = 0;
-      const good = []; for (const e of obj.events) try { good.push(clean(e)); } catch { skipped++; }
+      const good = []; for (const e of obj.events) try { const x = clean(e); if (x.t > +now() + 2 * DAY) throw new Error('from the future'); good.push(x); } catch { skipped++; }
       if (obj.events.length && !good.length) throw new Error('Nothing in this backup could be read.');
       const pairs = [];
       for (const x of obj.kv ?? []) {

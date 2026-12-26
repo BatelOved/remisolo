@@ -52,12 +52,13 @@ const played = e => {
   const o = {
     mode: e.mode === 'practice' ? 'practice' : 'live', hands: ['R', 'L', 'RL'].includes(e.hands) ? e.hands : 'RL',
     tempoPct: optional(e.tempoPct, x => num(x, 10, 300)) ?? 100,
-    score: pct(e.score), pitch: pct(e.pitch), timing: pct(e.timing), heard: pct(e.heard), stars: optional(e.stars, x => int(x, 0, 3)),
+    score: pct(e.score), pitch: pct(e.pitch), timing: pct(e.timing), heard: pct(e.heard), stars: optional(e.stars, x => int(x, 0, 3)), tried: pct(e.tried),
     partial: e.partial === true || undefined, digest: digest(e.digest)
   };
   return o;
 };
 
+const KINDS = ['lesson', 'notes', 'song', 'warmup', 'ear', 'reading-test', 'free'];
 const TYPES = {
   active(e) {
     need(Array.isArray(e.segs) && e.segs.length <= 5000, 'segments');
@@ -79,11 +80,11 @@ const TYPES = {
   badge(e) { need(str(e.badge), 'badge'); return { badge: e.badge }; },
   week(e) {
     need(Array.isArray(e.goals) && e.goals.length <= 6, 'goals');
-    return { goals: e.goals.map(g => { need(g && str(g.id) && str(g.kind) && str(g.title, 300) && int(g.target, 1, 10000) && int(g.bonus, 0, 100), 'goal'); return { id: g.id, kind: g.kind, title: g.title, target: g.target, bonus: g.bonus, params: plain(g.params ?? {}) }; }) };
+    return { goals: e.goals.map(g => { need(g && str(g.id) && ['days', 'notes', 'lessons', 'songs', 'song'].includes(g.kind) && str(g.title, 300) && int(g.target, 1, 10000) && int(g.bonus, 0, 100), 'goal'); return { id: g.id, kind: g.kind, title: g.title, target: g.target, bonus: g.bonus, params: plain(g.params ?? {}) }; }) };
   },
   plan(e) {
     need(Array.isArray(e.items) && e.items.length <= 12, 'plan');
-    return { items: e.items.map(i => { need(i && str(i.id) && str(i.kind) && str(i.title, 300) && num(i.minutes, 0, 240), 'plan item'); return { id: i.id, kind: i.kind, slot: str(i.slot) ? i.slot : i.kind, title: i.title, reason: String(i.reason ?? '').slice(0, 400), minutes: i.minutes, target: plain(i.target ?? {}) }; }) };
+    return { items: e.items.map(i => { need(i && str(i.id) && KINDS.includes(i.kind) && str(i.title, 300) && num(i.minutes, 0, 240), 'plan item'); return { id: i.id, kind: i.kind, slot: str(i.slot) ? i.slot : i.kind, title: i.title, reason: String(i.reason ?? '').slice(0, 400), minutes: i.minutes, target: target(i.kind, i.target) }; }) };
   }
 };
 // One per day or week by design: the id says what it is about, so a second copy can never pay or cost twice.
@@ -100,8 +101,33 @@ export function clean(raw) {
   const out = { id: e.id, v: SCHEMA, type: e.type, t: e.t, day: e.day, ...TYPES[e.type](e) };
   if (str(e.planId)) out.planId = e.planId;
   if (Object.hasOwn(FIXED, e.type)) need(out.id === FIXED[e.type](out), 'id does not match');
+  // The day an event belongs to is the day it happened, give or take time zones and a sitting past midnight.
+  else need(Math.abs(Date.parse(out.day + 'T12:00:00Z') - out.t) <= (out.type === 'bonus' ? 8 : 2.5) * DAY_MS, 'day does not match');
   if (e.type === 'bonus') need(/^bonus:20\d\d-\d\d-\d\d:[a-z0-9-]+$/.test(out.id), 'id does not match');
   for (const k of Object.keys(out)) if (out[k] === undefined) delete out[k];
+  return out;
+}
+
+/**
+ * Was the piece really played? At least half of its notes were attempted and heard.
+ * Practice without listening counts by itself; so does a result from before `tried` was kept, unless it is empty.
+ */
+export const counts = e => e.mode === 'practice' || (e.tried !== undefined ? e.tried >= 50 : (e.score ?? 1) > 0 && (e.heard ?? 100) > 0);
+
+const ID = { song: 'songId', lesson: 'lessonId', warmup: 'warmupId', ear: 'exerciseId' };
+/** What a plan item points at: known fields with sensible values only. */
+function target(kind, x) {
+  const t = plain(x && typeof x === 'object' && !Array.isArray(x) ? x : {}), out = {};
+  for (const k of ['songId', 'versionId', 'lessonId', 'warmupId', 'exerciseId']) if (str(t[k])) out[k] = t[k];
+  need(!Object.hasOwn(ID, kind) || out[ID[kind]], 'plan target');
+  if (t.mode === 'live' || t.mode === 'practice') out.mode = t.mode;
+  if (Array.isArray(t.hands)) { const h = ['R', 'L'].filter(y => t.hands.includes(y)); if (h.length) out.hands = h; }
+  if (num(t.tempoPct, 10, 300)) out.tempoPct = t.tempoPct;
+  if (int(t.count, 1, 500)) out.count = t.count;
+  if (t.clef === 'treble' || t.clef === 'bass') out.clef = t.clef;
+  if (t.loop && int(t.loop.from, 0, 2000) && int(t.loop.to, t.loop.from, 2000)) out.loop = { from: t.loop.from, to: t.loop.to };
+  if (Array.isArray(t.focus)) out.focus = t.focus.filter(n => n && int(n.midi, 0, 127) && (n.clef === 'treble' || n.clef === 'bass')).map(n => ({ midi: n.midi, clef: n.clef }));
+  for (const k of ['wait', 'click']) if (typeof t[k] === 'boolean') out[k] = t[k];
   return out;
 }
 

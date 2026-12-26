@@ -43,7 +43,7 @@ export function pickNotes(skills, { count = 20, clef, focus, now, day, salt = ''
   const out = [], given = new Map(chosen.map(x => [x.k, 0]));
   while (out.length < count) {
     const last = out.at(-1), options = chosen.filter(x => chosen.length < 2 || x.k !== last);
-    // The note that is furthest behind its share comes next, with a little chance so no pattern can be learnt.
+    // The note that is furthest behind its share comes next, with a little chance so no pattern can be learned.
     options.sort((a, b) => (given.get(a.k) + 0.5) / (a.w + 0.7) - (given.get(b.k) + 0.5) / (b.w + 0.7));
     const pick = options[Math.min(options.length - 1, Math.floor(rnd() * Math.min(2, options.length)))];
     given.set(pick.k, given.get(pick.k) + 1); out.push(pick.k);
@@ -66,11 +66,21 @@ for (const clef of ['treble', 'bass']) for (let m = 36; m <= 96; m++) {
 const QUESTIONS = 24, SECONDS = 120, LAPSE = 0.1, WIDTH = 5;
 const GRID = Array.from({ length: 101 }, (_, i) => i);
 
-/** Adaptive test: each answer moves the estimate, one slip hardly does. */
-export function readingTest({ clock, start = 20, seed = '', onFinish }) {
+const WARM = 4;
+/** What the first questions may ask: notes that were taught, or the first ones above middle Do. Easy ones first. */
+function opening(known) {
+  const met = TEST_ITEMS.filter(i => known.has(pairKey(i.midi, i.clef))).sort((a, b) => a.at - b.at);
+  return met.length ? met : TEST_ITEMS.filter(i => i.clef === 'treble' && [60, 62, 64].includes(i.midi));
+}
+
+/**
+ * Adaptive test: each answer moves the estimate, one slip hardly does.
+ * known: Set of taught notes. The test opens with these and then climbs; a clef that was never taught comes only after the start went well.
+ */
+export function readingTest({ clock, start = 20, seed = '', known = new Set(), onFinish }) {
   const rnd = seeded('test' + seed), begun = clock();
   let belief = GRID.map(() => 1), current = null, finished = null;
-  const asked = [], answers = [];
+  const asked = [], answers = [], first = opening(known), clefs = new Set(first.map(i => i.clef));
   const mean = () => { const sum = belief.reduce((a, b) => a + b, 0); return belief.reduce((a, b, i) => a + b * i, 0) / sum; };
   return {
     next() {
@@ -78,7 +88,9 @@ export function readingTest({ clock, start = 20, seed = '', onFinish }) {
       if (current) return current;
       // Early questions climb from an easy start; later ones stay close to the estimate.
       const k = answers.length, est = k < 3 ? Math.min(start + k * 8, mean() + 10) : mean() + (rnd() - 0.5) * 12;
-      const recent = asked.slice(-4), options = TEST_ITEMS.filter(i => !recent.includes(i)).sort((a, b) => Math.abs(a.at - est) - Math.abs(b.at - est)).slice(0, 4);
+      const recent = asked.slice(k < WARM ? -Math.min(4, first.length - 1) || Infinity : -4), good = answers.filter(a => a[2]).length;
+      const from = k < WARM ? first : k < 2 * WARM || good < answers.length * 0.6 ? TEST_ITEMS.filter(i => clefs.has(i.clef)) : TEST_ITEMS;
+      const options = from.filter(i => !recent.includes(i)).sort((a, b) => Math.abs(a.at - est) - Math.abs(b.at - est)).slice(0, 4);
       const item = options[Math.floor(rnd() * options.length)];
       asked.push(item);
       return current = { midi: item.midi, clef: item.clef, number: k + 1, of: QUESTIONS, secondsLeft: Math.max(0, Math.round(SECONDS - (clock() - begun) / 1000)) };
