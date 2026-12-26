@@ -19,7 +19,7 @@ export function createDetector({ sampleRate, tuningCents = 0 }) {
   const resampler = makeResampler(sampleRate, RATE), onsets = createOnsets({ threshold: 0.07 });
   const buf = new Float32Array(2 * KEEP);
   let base = 0, total = 0, nextFrame = onsets.size, pending = [], due = [], playing = new Map(), cents = tuningCents;
-  const last = new Map(), sounding = new Map(), levels = [], p = new Float32Array(61), grid = new Uint8Array(2 * GRID);
+  const dueLast = new Map(), last = new Map(), sounding = new Map(), levels = [], p = new Float32Array(61), grid = new Uint8Array(2 * GRID);
   const at = i => i - base;
 
   const power = (midi, from, n) => {               // strength of a key's first partials
@@ -56,7 +56,11 @@ export function createDetector({ sampleRate, tuningCents = 0 }) {
       const v = p[n];
       const ghost = [...playing.entries()].some(([q, t]) => q !== m && t > now - 0.1 && (Math.abs(q - m) === 12 || Math.abs(q - m) === 19 || Math.abs(q - m) === 24));
       const k = final ? SURE.length - 1 : step;
+      // Struck key and due key an octave apart, both clearly there: one of them is an echo of the other. Take time, then say it is unclear.
+      if (!isDue(m) && v >= SURE[k] && MASKS.some(d => [m - d, m + d].some(r => isDue(r) && !o.done.has(r) && p[r - 36] >= 0.6))) { if (final) add(m, LOW_SURE - 0.01); continue; }
       if (ghost && v < 0.97) continue;
+      // The key that is due must not ride along on its octave when that is what was struck.
+      if (isDue(m) && MASKS.some(d => [m - d, m + d].some(r => r >= 36 && r <= 96 && !isDue(r) && !(dueLast.get(r) > now - 0.6) && Math.max(p[r - 36], o.done.has(r) ? 1 : 0) > 0.6))) continue;
       if (v >= SURE[k]) add(m, v);
       else if (isDue(m) && v >= SURE_DUE[k] && v > 1.5 * other) add(m, Math.max(v, LOW_SURE));
       if (best < 0 || v > p[best]) best = n;
@@ -97,7 +101,7 @@ export function createDetector({ sampleRate, tuningCents = 0 }) {
       return events;
     },
     /** Keys that are due about now. Only makes the detector a little quicker to accept them. */
-    setExpected(midis) { due = [...midis]; },
+    setExpected(midis) { for (const m of due) dueLast.set(m, total / RATE); due = [...midis]; },
     /** Keys the app itself struck in the last fifth of a second. */
     setPlaying(midis) { const t = total / RATE; for (const m of midis) playing.set(m, 1e9); for (const [m, v] of playing) if (!midis.includes(m)) { if (v > 1e8) playing.set(m, t); else if (v < t - 1) playing.delete(m); } },
     setTuning(c) { cents = c; },
