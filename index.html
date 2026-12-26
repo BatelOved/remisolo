@@ -40,7 +40,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;font:15px/1.5 ui-monospace,Menlo
 <section id="s1">
   <h2>1. Cable</h2>
   <p>Connect the piano to the iPad, turn the piano on, then tap Start.</p>
-  <ul><li id="dev">Connection found</li><li id="one">Press any key</li><li id="chord">Press three keys together</li><li id="vel">Press one key softly, then hard</li></ul>
+  <ul><li id="dev">Piano found</li><li id="one">Press any key</li><li id="chord">Press three keys together</li><li id="vel">Press one key softly, then hard</li></ul>
   <p id="msg" role="status"></p><p class="soft" id="raw"></p>
   <button id="b1">Start cable check</button><button id="x1" class="plain">It doesn't work, skip</button>
 </section>
@@ -97,7 +97,7 @@ function show() {
     for (const b of $('s' + n).querySelectorAll('button')) b.disabled = n !== r.step;
   }
   $('dev').classList.toggle('ok', !!r.device);
-  $('dev').textContent = r.device ? 'Connection found: ' + r.device : 'Connection found';
+  $('dev').textContent = r.device ? 'Piano found: ' + r.device : 'Piano found';
   $('one').classList.toggle('ok', r.keys > 0);
   $('chord').classList.toggle('ok', r.chord >= 3);
   $('vel').classList.toggle('ok', velOk());
@@ -172,7 +172,8 @@ function key3(s, m, v) {
   } else if (cmd === 0x80 || cmd === 0x90) held.delete(m);
 }
 const hooked = new Map();
-const ports = () => access ? [...access.inputs.values()].filter(i => i.state !== 'disconnected') : [];
+const VIRTUAL = /^\s*(midiweb (in|out)|network session|session \d+)/i;   // software connections, never a piano
+const ports = () => access ? [...access.inputs.values()].filter(i => i.state !== 'disconnected' && !VIRTUAL.test(i.name || '')) : [];
 function say(t) { $('msg').textContent = t; }
 function listen() {
   const live = ports();
